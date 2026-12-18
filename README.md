@@ -64,6 +64,15 @@ video encoder, fonts and the screenshot portal.
 Run the command in the folder you downloaded the file to (usually
 `cd ~/Downloads` first). The packages are for 64-bit PCs (x86_64).
 
+**Fedora, with updates:** instead of the downloaded package, take nexshot from
+its [Copr repository](https://copr.fedorainfracloud.org/coprs/derkezorm/nexshot/);
+then `sudo dnf upgrade` brings every new release:
+
+```sh
+sudo dnf copr enable derkezorm/nexshot
+sudo dnf install nexshot
+```
+
 **Fedora:** videos need the H.264 encoder from Cisco's `openh264` repository.
 It is switched on in Fedora Workstation; elsewhere turn it on with
 `sudo dnf config-manager setopt fedora-cisco-openh264.enabled=1` before you
@@ -90,7 +99,8 @@ configuration.
 
 `nexshot --check` lists what nexshot found on your system and what is missing.
 
-To update, install the package of the newer release the same way. To remove
+To update, install the package of the newer release the same way (from
+Copr, `sudo dnf upgrade` does it). To remove
 nexshot: `sudo apt remove nexshot`, `sudo dnf remove nexshot`,
 `sudo zypper remove nexshot` or `sudo pacman -R nexshot`.
 
@@ -226,6 +236,11 @@ in `dist/`. The Arch package is built with `makepkg` from
 22.04, 24.04 and 26.04, Debian 12 and 13, Fedora, openSUSE Tumbleweed and
 Arch, and checks that it starts, finds its tools, recognises text and records
 video.
+
+[`packaging/copr/nexshot.spec`](packaging/copr/nexshot.spec) builds nexshot
+from the sources of a release for Fedora Copr (with internet access during
+builds, for the crates). For a new release, raise `Version` there, add a line
+to its changelog and start a build from the spec's URL.
 
 ## License
 
