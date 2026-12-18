@@ -1,0 +1,9 @@
+[Desktop Entry]
+Type=Application
+Name=nexshot
+Comment=Keeps nexshot ready in the background
+Exec=systemd-cat -t nexshot nexshot --daemon
+Icon=io.github.derkezorm.nexshot
+Terminal=false
+NoDisplay=true
+X-GNOME-Autostart-enabled=true

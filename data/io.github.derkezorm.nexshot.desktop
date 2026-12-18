@@ -1,0 +1,21 @@
+[Desktop Entry]
+Type=Application
+Name=nexshot
+GenericName=Screenshot
+GenericName[de]=Bildschirmfoto
+Comment=Select a region, then copy, save or record it
+Comment[de]=Bereich auswählen, dann kopieren, speichern oder aufnehmen
+Exec=nexshot
+Icon=io.github.derkezorm.nexshot
+Terminal=false
+Categories=Graphics;
+Keywords=capture;snip;ocr;screen;
+StartupNotify=false
+Actions=settings;
+# KWin answers org.kde.KWin.ScreenShot2 only for programs listed here.
+X-KDE-DBUS-Restricted-Interfaces=org.kde.KWin.ScreenShot2
+
+[Desktop Action settings]
+Name=Settings
+Name[de]=Einstellungen
+Exec=nexshot --settings

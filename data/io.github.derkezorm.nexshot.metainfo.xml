@@ -1,0 +1,58 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<component type="desktop-application">
+  <id>io.github.derkezorm.nexshot</id>
+  <metadata_license>CC0-1.0</metadata_license>
+  <project_license>GPL-3.0-or-later</project_license>
+  <name>nexshot</name>
+  <summary>Region screenshots and recordings for Wayland</summary>
+  <summary xml:lang="de">Bildschirmfotos und Aufnahmen von Bereichen unter Wayland</summary>
+  <description>
+    <p>
+      Press a key, drag over an area or click a window, and copy, save or
+      record it. nexshot freezes the screen while you choose, draws sharp at
+      every scale, and starts in an instant.
+    </p>
+    <ul>
+      <li>Arrows, lines, boxes, ellipses, pen, marker, text, numbers, magnifier, spotlight, pixelate and blur</li>
+      <li>Text recognition and QR codes in the selection</li>
+      <li>Videos with sound, and scrolling captures of long pages</li>
+      <li>Pin a capture on the screen, or wait a few seconds first</li>
+    </ul>
+    <p xml:lang="de">
+      Taste drücken, Bereich aufziehen oder Fenster anklicken, dann kopieren,
+      speichern oder aufnehmen. nexshot hält das Bild an, während du wählst,
+      zeichnet scharf in jeder Skalierung und ist sofort da.
+    </p>
+  </description>
+  <launchable type="desktop-id">io.github.derkezorm.nexshot.desktop</launchable>
+  <url type="homepage">https://github.com/DerKezorm/nexshot</url>
+  <url type="bugtracker">https://github.com/DerKezorm/nexshot/issues</url>
+  <developer id="io.github.derkezorm">
+    <name>DerKezorm</name>
+  </developer>
+  <categories>
+    <category>Graphics</category>
+    <category>Utility</category>
+  </categories>
+  <provides>
+    <binary>nexshot</binary>
+  </provides>
+  <screenshots>
+    <screenshot type="default">
+      <caption>Marking up a capture</caption>
+      <image>https://raw.githubusercontent.com/DerKezorm/nexshot/v0.1.0/docs/annotate.png</image>
+    </screenshot>
+    <screenshot>
+      <caption>Copying the text in a capture</caption>
+      <image>https://raw.githubusercontent.com/DerKezorm/nexshot/v0.1.0/docs/text.png</image>
+    </screenshot>
+    <screenshot>
+      <caption>The settings</caption>
+      <image>https://raw.githubusercontent.com/DerKezorm/nexshot/v0.1.0/docs/settings.png</image>
+    </screenshot>
+  </screenshots>
+  <content_rating type="oars-1.1"/>
+  <releases>
+    <release version="0.1.0" date="2026-12-18"/>
+  </releases>
+</component>

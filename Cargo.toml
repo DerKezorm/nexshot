@@ -1,0 +1,40 @@
+[package]
+name = "nexshot"
+version = "0.1.0"
+edition = "2024"
+description = "Fast region screenshots and recordings for Linux (Wayland): select, annotate, copy, save, record"
+license = "GPL-3.0-or-later"
+rust-version = "1.85"
+
+[dependencies]
+ab_glyph = "0.2.33"
+anyhow = "1.0.105"
+ashpd = { version = "0.14.3", default-features = false, features = ["async-io", "file_chooser", "screenshot", "screencast"] }
+chrono = { version = "0.4.46", default-features = false, features = ["clock"] }
+dirs = "7.0.0"
+env_logger = "0.11.13"
+fontdb = "0.24.0"
+futures-util = { version = "0.3.34", default-features = false, features = ["std"] }
+libc = "0.2.191"
+log = "0.4.35"
+png = "0.18.1"
+rqrr = { version = "0.11", default-features = false }
+serde = { version = "1.0.230", features = ["derive"] }
+serde_json = "1.0.157"
+smithay-client-toolkit = { version = "0.21.1", default-features = false, features = ["calloop", "xkbcommon"] }
+tiny-skia = "0.12.0"
+toml = "1.2.3"
+ureq = { version = "3.6.0", default-features = false, features = ["rustls", "platform-verifier", "json"] }
+wayland-client = "0.31.15"
+wayland-protocols = { version = "0.32.13", features = ["client", "staging"] }
+wayland-protocols-plasma = { version = "0.3.12", features = ["client"] }
+zbus = "6.7.0"
+
+[profile.release]
+lto = true
+codegen-units = 1
+strip = true
+panic = "abort"
+
+[dev-dependencies]
+qrcode = { version = "0.15.0", default-features = false }

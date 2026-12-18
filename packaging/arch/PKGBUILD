@@ -1,0 +1,49 @@
+# Maintainer: DerKezorm
+pkgname=nexshot
+pkgver=0.1.0
+pkgrel=1
+pkgdesc="Region screenshots and recordings for Wayland"
+arch=('x86_64')
+url="https://github.com/DerKezorm/nexshot"
+license=('GPL-3.0-or-later')
+depends=(
+  'gcc-libs' 'glibc' 'libxkbcommon'
+  'tesseract' 'tesseract-data-eng'
+  'gstreamer' 'gst-plugins-base' 'gst-plugins-good' 'gst-plugins-bad-libs' 'gst-plugins-ugly' 'gst-plugin-pipewire' 'gst-libav'
+  'fontconfig' 'ttf-font' 'xdg-utils' 'xdg-desktop-portal'
+)
+makedepends=('cargo' 'python')
+optdepends=(
+  'gst-plugin-va: video encoding on the graphics card'
+  'tesseract-data-deu: text recognition in German (and other tesseract-data-*)'
+)
+options=('!lto' '!debug')
+source=("$pkgname-$pkgver.tar.gz::$url/archive/v$pkgver.tar.gz")
+sha256sums=('SKIP')
+
+prepare() {
+  cd "$pkgname-$pkgver"
+  export RUSTUP_TOOLCHAIN=stable
+  cargo fetch --locked --target "$(rustc -vV | sed -n 's/host: //p')"
+}
+
+build() {
+  cd "$pkgname-$pkgver"
+  export RUSTUP_TOOLCHAIN=stable
+  export CARGO_TARGET_DIR=target
+  cargo build --frozen --release
+  # The licence texts of the built-in libraries.
+  python3 packaging/third_party.py > THIRD-PARTY.md
+}
+
+check() {
+  cd "$pkgname-$pkgver"
+  export RUSTUP_TOOLCHAIN=stable
+  # The timing test is meant for development machines.
+  cargo test --frozen --release -- --skip every_shape_draws_quickly
+}
+
+package() {
+  cd "$pkgname-$pkgver"
+  sh packaging/stage.sh target/release/nexshot "$pkgdir"
+}

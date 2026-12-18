@@ -1,0 +1,401 @@
+# German. Each line: the key, then the words. The English original stands
+# above each line; keep {} where it is, nexshot puts a name or number there.
+
+# Drag to select an area, or click a window  ·  Esc cancels
+Hint = "Bereich aufziehen oder Fenster anklicken  ·  Esc bricht ab"
+# Copy
+Copy = "Kopieren"
+# Save
+Save = "Speichern"
+# Cancel (Esc)
+Close = "Abbrechen (Esc)"
+# Screenshot saved
+Saved = "Bildschirmfoto gespeichert"
+# Screenshot failed
+CaptureFailed = "Bildschirmfoto fehlgeschlagen"
+# That did not work
+ActionFailed = "Das hat nicht geklappt"
+# Select: move the area, or click something drawn to move, recolour or delete it
+Select = "Auswählen: Bereich verschieben, oder Gezeichnetes anklicken zum Verschieben, Umfärben, Löschen"
+# Arrow
+Arrow = "Pfeil"
+# Box; Shift for a square
+Rect = "Rahmen; mit Umschalt ein Quadrat"
+# Line; Shift for steps of 45°
+Line = "Linie; mit Umschalt in 45°-Schritten"
+# Ellipse; Shift for a circle
+Ellipse = "Ellipse; mit Umschalt ein Kreis"
+# Blur, soft; to hide something for good, pixelate it
+Blur = "Weichzeichnen, sanft; zum sicheren Verbergen lieber unkenntlich machen"
+# Spotlight: everything else goes darker; several light up together
+Spotlight = "Scheinwerfer: alles andere wird dunkler; mehrere leuchten gemeinsam"
+# Magnifier: press on a spot and drag the lens where it should sit
+Magnify = "Lupe: auf eine Stelle drücken und die Lupe dorthin ziehen, wo sie sitzen soll"
+# Pen
+Pen = "Stift"
+# Highlighter
+Marker = "Textmarker"
+# Text
+TextTool = "Text"
+# Numbered marker, counts up; click one to take it away
+Number = "Nummer, zählt hoch; ein Klick auf eine Nummer nimmt sie weg"
+# Pixelate
+Pixelate = "Unkenntlich machen"
+# Size (mouse wheel)
+Size = "Größe (Mausrad)"
+# Undo (Ctrl+Z)
+Undo = "Rückgängig (Strg+Z)"
+# Redo (Ctrl+Shift+Z)
+Redo = "Wiederholen (Strg+Umschalt+Z)"
+# Find text to select and copy (OCR)
+Ocr = "Text erkennen, markieren und kopieren (OCR)"
+# Reading text…
+Recognizing = "Text wird erkannt…"
+# Text copied
+TextCopied = "Text kopiert"
+# No text found in the area
+NoText = "Im Bereich wurde kein Text gefunden"
+# Text recognition needs tesseract (and its language data) installed
+NoTesseract = "Für die Texterkennung muss tesseract samt Sprachdaten installiert sein"
+# Save as…
+SaveAs = "Speichern unter…"
+# Save screenshot
+SaveAsTitle = "Bildschirmfoto speichern"
+# Settings
+Settings = "Einstellungen"
+# Text
+TextMode = "Text"
+# Back to drawing (Esc)
+Back = "Zurück zum Zeichnen (Esc)"
+# Select all (Ctrl+A)
+SelectAll = "Alles markieren (Strg+A)"
+# Copy all text
+CopyAll = "Ganzen Text kopieren"
+# Copy text
+CopySelection = "Text kopieren"
+# nexshot settings
+SettingsTitle = "nexshot – Einstellungen"
+# Folders
+Folders = "Ordner"
+# Screenshots
+Screenshots = "Bildschirmfotos"
+# Recordings
+Videos = "Aufnahmen"
+# Change…
+Change = "Ändern…"
+# Choose a folder
+ChooseFolder = "Ordner wählen"
+# File name
+FileName = "Dateiname"
+# Example
+Example = "Beispiel"
+# %Y year  %m month  %d day  %H hour  %M minute  %S second
+Placeholders = "%Y Jahr  %m Monat  %d Tag  %H Stunde  %M Minute  %S Sekunde"
+# Automatic
+Automatic = "Automatisch"
+# Bind the command nexshot to a key in your system settings (Keyboard › Shortcuts), for example Meta+Shift+S.
+Hotkey = "In den Systemeinstellungen unter Tastatur › Kurzbefehle den Befehl nexshot einer Taste zuweisen, zum Beispiel Meta+Umschalt+S."
+# Meta+Shift+S
+HotkeyKeys = "Meta+Umschalt+S"
+# {} starts nexshot.
+HotkeyOurs = "{} startet nexshot."
+# {} belongs to {} now.
+HotkeyTaken = "{} gehört gerade {}."
+# Use for nexshot
+HotkeyTake = "Für nexshot nehmen"
+# No key starts nexshot yet.
+HotkeyFree = "Noch startet keine Taste nexshot."
+# Use {}
+HotkeyUse = "{} verwenden"
+# Add this line to your desktop's configuration:
+HotkeyConfig = "Diese Zeile in die Einstellungen deines Desktops eintragen:"
+# Choose the key for nexshot under Settings › Shortcuts.
+HotkeyNotice = "Die Taste für nexshot unter Einstellungen › Tastenkürzel wählen."
+# Video
+Video = "Video"
+# Record the area as a video (Ctrl+R)
+VideoTip = "Bereich als Video aufnehmen (Strg+R)"
+# Stop
+RecStop = "Stopp"
+# Stop and save (or press the nexshot key again)
+RecStopTip = "Beenden und speichern (oder die nexshot-Taste erneut drücken)"
+# Discard the recording
+RecDiscard = "Aufnahme verwerfen"
+# Recording saved
+RecSaved = "Aufnahme gespeichert"
+# Recording failed
+RecFailed = "Aufnahme fehlgeschlagen"
+# Video recording needs
+RecMissing = "Für Videos fehlt noch"
+# Share the screen the area is on.
+PortalOtherScreen = "Bitte den Bildschirm freigeben, auf dem der Bereich liegt."
+# Recording
+RecRunning = "Aufnahme läuft"
+# Press the nexshot key again to stop.
+RecStopWithKey = "Zum Beenden die nexshot-Taste noch einmal drücken."
+# The desktop did not allow the screenshot. Press the nexshot key again and choose Allow.
+PortalRefused = "Der Desktop hat das Bildschirmfoto nicht erlaubt. Drück die nexshot-Taste noch einmal und wähle „Erlauben“."
+# Scroll
+Scroll = "Scrollen"
+# Capture more than the screen: scroll inside the area, then copy or save (Ctrl+L)
+ScrollTip = "Mehr als den Bildschirm aufnehmen: im Bereich scrollen, dann kopieren oder speichern (Strg+L)"
+# Scroll now
+ScrollHint = "Jetzt scrollen"
+# Too fast, scroll back a bit
+ScrollLost = "Zu schnell, etwas zurück"
+# Discard
+ScrollDiscard = "Verwerfen"
+# Long screenshot copied
+ScrollCopied = "Lange Aufnahme kopiert"
+# The image has reached its maximum height.
+ScrollFull = "Das Bild hat seine größte Höhe erreicht."
+# Optional: send captures to your own nex apps. Keys stay in the keyring.
+NexappsIntro = "Freiwillig: Aufnahmen an deine eigenen nex-Apps schicken. Die Schlüssel liegen im Schlüsselbund."
+# Not connected
+NotLinked = "Nicht verbunden"
+# Connected · {}
+LinkedAs = "Verbunden · {}"
+# Connect…
+Connect = "Verbinden…"
+# Disconnect
+Disconnect = "Trennen"
+# Address
+Address = "Adresse"
+# API key
+ApiKey = "API-Schlüssel"
+# Paste with Ctrl+V
+PasteKey = "Mit Strg+V einfügen"
+# Check and save
+CheckSave = "Prüfen und speichern"
+# Cancel
+Cancel = "Abbrechen"
+# Checking…
+Checking = "Wird geprüft…"
+# Make an API key in nexnotes that may write.
+NotesKey = "In nexnotes einen API-Schlüssel erzeugen, der schreiben darf."
+# Make an API key in nexpaper with the right “upload”.
+PaperKey = "In nexpaper einen API-Schlüssel mit dem Recht „hochladen“ erzeugen."
+# Make an API key in nextrans with “read and write”.
+TransKey = "In nextrans einen API-Schlüssel mit „Lesen und schreiben“ erzeugen."
+# Drawers run out after
+TransDays = "Schubladen laufen ab nach"
+# {} days
+Days = "{} Tagen"
+# 1 day
+Day1 = "1 Tag"
+# Not reachable: {}
+ProblemUnreachable = "Nicht erreichbar: {}"
+# No {} answers at this address.
+ProblemNotTheApp = "Unter dieser Adresse antwortet kein {}."
+# The key is wrong, revoked or ran out.
+ProblemBadKey = "Der Schlüssel stimmt nicht, ist widerrufen oder abgelaufen."
+# The key lacks the right it needs.
+ProblemRight = "Dem Schlüssel fehlt das nötige Recht."
+# The app refused it ({}).
+ProblemNotAllowed = "Die App hat abgelehnt ({})."
+# The file is too large for the app.
+ProblemTooLarge = "Die Datei ist zu groß für die App."
+# The storage in the app is full.
+ProblemFull = "Der Speicher in der App ist voll."
+# nextrans gives no guest links (switched off, or no https address).
+ProblemNoGuestLinks = "nextrans gibt keine Gast-Links heraus (ausgeschaltet oder keine https-Adresse)."
+# Too many files in a short time; try again later.
+ProblemTooMany = "Zu viele Dateien in kurzer Zeit, später noch einmal."
+# Error: {}
+ProblemOther = "Fehler: {}"
+# Send
+Send = "Senden"
+# Send to a nex app (Ctrl+E)
+SendTip = "An eine nex-App senden (Strg+E)"
+# Title of the note
+FieldNotes = "Titel der Notiz"
+# Title (empty: nexpaper suggests one)
+FieldPaper = "Titel (leer: nexpaper schlägt einen vor)"
+# Name of the drawer
+FieldTrans = "Name der Schublade"
+# Sending…
+Sending = "Wird gesendet…"
+# Saved in nexnotes
+SentNotes = "In nexnotes gespeichert"
+# Sent to nexpaper
+SentPaper = "An nexpaper geschickt"
+# Link copied, runs out in {} days
+SentTrans = "Link kopiert, läuft in {} Tagen ab"
+# Sending to {} failed
+SendFailed = "Senden an {} fehlgeschlagen"
+# General
+PageSave = "Allgemein"
+# Text recognition
+PageOcr = "Texterkennung"
+# nex apps
+PageApps = "nex-Apps"
+# Shortcuts
+PageKeys = "Tastenkürzel"
+# About nexshot
+PageAbout = "Über nexshot"
+# Pin: stays on top as a picture to move and zoom; Esc or right click closes it (Ctrl+P)
+PinTip = "Anheften: bleibt als Bild über allem, verschieben und zoomen; Esc oder Rechtsklick schließt (Strg+P)"
+# Fill: boxes and ellipses filled, text on a box of the colour (F)
+FillTip = "Füllen: Rahmen und Ellipsen gefüllt, Text auf einem Kästchen in der Farbe (F)"
+# QR code
+QrLabel = "QR-Code"
+# Open the link of the QR code and copy it: {}
+QrOpenTip = "Link aus dem QR-Code öffnen und kopieren: {}"
+# Copy what the QR code says: {}
+QrCopyTip = "Inhalt des QR-Codes kopieren: {}"
+# Link from the QR code opened and copied
+QrOpened = "Link aus dem QR-Code geöffnet und kopiert"
+# QR code copied
+QrCopied = "QR-Code kopiert"
+# Timer: takes the picture in {} seconds, time to open a menu
+DelayTip = "Timer: macht das Bild in {} Sekunden, Zeit für ein Menü"
+# Timer
+DelayTitle = "Timer"
+# Wait before the picture
+DelayIntro = "Wartezeit vor dem Bild"
+# {} s
+Seconds = "{} s"
+# Ready
+RecReady = "Bereit"
+# Record
+RecStart = "Aufnehmen"
+# Start recording (Enter)
+RecStartTip = "Aufnahme starten (Enter)"
+# System sound
+SoundSystem = "Systemton"
+# Microphone
+SoundMic = "Mikrofon"
+# Record what the computer plays: on or off
+SoundSystemTip = "Ton des Computers mitnehmen: an oder aus"
+# Record the microphone: on or off
+SoundMicTip = "Mikrofon mitnehmen: an oder aus"
+# Screenshots and recordings for Linux
+AboutWhat = "Bildschirmfotos und Aufnahmen für Linux"
+# Licence: {}
+AboutLicence = "Lizenz: {}"
+# Free software: you may use, change and pass it on under this licence.
+AboutFree = "Freie Software: Du darfst sie unter dieser Lizenz nutzen, ändern und weitergeben."
+# Libraries in nexshot
+AboutLibs = "Bibliotheken in nexshot"
+# These bring further libraries along, under {}.
+AboutMore = "Diese bringen weitere Bibliotheken mit, unter {}."
+# Programs nexshot calls (not included)
+AboutPrograms = "Programme, die nexshot aufruft (nicht enthalten)"
+# text recognition
+ProgOcr = "Texterkennung"
+# video recording
+ProgVideo = "Videoaufnahme"
+# finds the desktop's font
+ProgFont = "findet die Schrift des Desktops"
+# The languages the text button looks for. Automatic takes your desktop's language and English.
+OcrIntro = "In welchen Sprachen der Text-Knopf sucht. Automatisch nimmt die Sprache deines Desktops und Englisch."
+# Key for nexshot
+HotkeyTitle = "Taste für nexshot"
+# While selecting
+InOverlay = "Beim Aufnehmen"
+# Send to {}
+SendTo = "An {} senden"
+# Don't send, keep the video in the folder
+RecKeep = "Nicht senden, Video bleibt im Ordner"
+# Whole screen
+FullScreen = "Ganzer Bildschirm"
+# Enter, Ctrl+C
+ShortcutCopy = "Enter, Strg+C"
+# Copy to the clipboard
+ShortcutCopyDo = "In die Zwischenablage kopieren"
+# Ctrl+S
+ShortcutSave = "Strg+S"
+# Save to the screenshot folder
+ShortcutSaveDo = "Im Ordner für Bildschirmfotos speichern"
+# Ctrl+Shift+S
+ShortcutSaveAs = "Strg+Umschalt+S"
+# Save as…
+ShortcutSaveAsDo = "Speichern unter…"
+# Ctrl+R
+ShortcutVideo = "Strg+R"
+# Record the area as a video
+ShortcutVideoDo = "Bereich als Video aufnehmen"
+# Ctrl+L
+ShortcutScroll = "Strg+L"
+# Scrolling capture
+ShortcutScrollDo = "Scroll-Aufnahme"
+# Ctrl+E
+ShortcutSend = "Strg+E"
+# Send to a nex app
+ShortcutSendDo = "An eine nex-App senden"
+# Ctrl+P
+ShortcutPin = "Strg+P"
+# Pin on screen
+ShortcutPinDo = "Auf dem Bildschirm anheften"
+# Ctrl+Z, Ctrl+Y
+ShortcutUndo = "Strg+Z, Strg+Y"
+# Undo, redo
+ShortcutUndoDo = "Rückgängig, wiederholen"
+# Del
+ShortcutDelete = "Entf"
+# Delete what is chosen with V
+ShortcutDeleteDo = "Mit V Ausgewähltes löschen"
+# V A L R E P M T N Z H X B
+ShortcutTools = "V A L R E P M T N Z H X B"
+# The bar's tools, left to right
+ShortcutToolsDo = "Werkzeuge der Leiste, von links"
+# F
+ShortcutFill = "F"
+# Fill on or off: boxes, ellipses, text
+ShortcutFillDo = "Füllen an oder aus: Rahmen, Ellipsen, Text"
+# Mouse wheel
+ShortcutWheel = "Mausrad"
+# Line size while drawing
+ShortcutWheelDo = "Linienstärke beim Zeichnen"
+# Shift
+ShortcutShift = "Umschalt"
+# Square, circle, 45° lines
+ShortcutShiftDo = "Quadrat, Kreis, Linie in 45°"
+# Shift+Enter
+ShortcutNewLine = "Umschalt+Enter"
+# New line in a text
+ShortcutNewLineDo = "Neue Zeile im Text"
+# Esc, right click
+ShortcutCancel = "Esc, Rechtsklick"
+# Cancel
+ShortcutCancelDo = "Abbrechen"
+# German
+LangDeu = "Deutsch"
+# English
+LangEng = "Englisch"
+# French
+LangFra = "Französisch"
+# Spanish
+LangSpa = "Spanisch"
+# Italian
+LangIta = "Italienisch"
+# Dutch
+LangNld = "Niederländisch"
+# Polish
+LangPol = "Polnisch"
+# Portuguese
+LangPor = "Portugiesisch"
+# Turkish
+LangTur = "Türkisch"
+# Czech
+LangCes = "Tschechisch"
+# Swedish
+LangSwe = "Schwedisch"
+# Danish
+LangDan = "Dänisch"
+# Russian
+LangRus = "Russisch"
+# Ukrainian
+LangUkr = "Ukrainisch"
+# Chinese
+LangChiSim = "Chinesisch"
+# Japanese
+LangJpn = "Japanisch"
+# English
+LanguageName = "Deutsch"
+# As the system
+LanguageSystem = "Wie das System"
+# Language
+LanguageTitle = "Sprache"
+# ,
+ThousandsSep = "."
