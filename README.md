@@ -56,10 +56,10 @@ video encoder, fonts and the screenshot portal.
 
 | System | Package | Install it with |
 | --- | --- | --- |
-| Ubuntu 22.04 and newer, Debian 12 and newer, Linux Mint, Pop!_OS | `nexshot_0.1.0_amd64.deb` | `sudo apt install ./nexshot_0.1.0_amd64.deb` |
-| Fedora | `nexshot-0.1.0-1.fedora.x86_64.rpm` | `sudo dnf install ./nexshot-0.1.0-1.fedora.x86_64.rpm` |
-| openSUSE Tumbleweed | `nexshot-0.1.0-1.suse.x86_64.rpm` | `sudo zypper install --allow-unsigned-rpm ./nexshot-0.1.0-1.suse.x86_64.rpm` |
-| Arch Linux, CachyOS, EndeavourOS, Manjaro | `nexshot-0.1.0-1-x86_64.pkg.tar.zst` | `sudo pacman -U ./nexshot-0.1.0-1-x86_64.pkg.tar.zst` |
+| Ubuntu 22.04 and newer, Debian 12 and newer, Linux Mint, Pop!_OS | `nexshot_0.1.1_amd64.deb` | `sudo apt install ./nexshot_0.1.1_amd64.deb` |
+| Fedora | `nexshot-0.1.1-1.fedora.x86_64.rpm` | `sudo dnf install ./nexshot-0.1.1-1.fedora.x86_64.rpm` |
+| openSUSE Tumbleweed | `nexshot-0.1.1-1.suse.x86_64.rpm` | `sudo zypper install --allow-unsigned-rpm ./nexshot-0.1.1-1.suse.x86_64.rpm` |
+| Arch Linux, CachyOS, EndeavourOS, Manjaro | `nexshot-0.1.1-1-x86_64.pkg.tar.zst` | `sudo pacman -U ./nexshot-0.1.1-1-x86_64.pkg.tar.zst` |
 
 Run the command in the folder you downloaded the file to (usually
 `cd ~/Downloads` first). The packages are for 64-bit PCs (x86_64).

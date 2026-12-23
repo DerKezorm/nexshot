@@ -5,7 +5,7 @@
 %global debug_package %{nil}
 
 Name:           nexshot
-Version:        0.1.0
+Version:        0.1.1
 Release:        1%{?dist}
 Summary:        Region screenshots and recordings for Wayland
 License:        GPL-3.0-or-later
@@ -72,5 +72,8 @@ cargo test --release --locked -- --skip every_shape_draws_quickly
 %doc %{_datadir}/doc/nexshot/README.md
 
 %changelog
+* Wed Dec 23 2026 DerKezorm - 0.1.1-1
+- KDE Plasma: windows can be picked again while another KWin script is loaded
+
 * Fri Dec 18 2026 DerKezorm - 0.1.0-1
 - First release

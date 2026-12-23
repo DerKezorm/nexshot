@@ -40,19 +40,28 @@
   <screenshots>
     <screenshot type="default">
       <caption>Marking up a capture</caption>
-      <image>https://raw.githubusercontent.com/DerKezorm/nexshot/v0.1.0/docs/annotate.png</image>
+      <image>https://raw.githubusercontent.com/DerKezorm/nexshot/v0.1.1/docs/annotate.png</image>
     </screenshot>
     <screenshot>
       <caption>Copying the text in a capture</caption>
-      <image>https://raw.githubusercontent.com/DerKezorm/nexshot/v0.1.0/docs/text.png</image>
+      <image>https://raw.githubusercontent.com/DerKezorm/nexshot/v0.1.1/docs/text.png</image>
     </screenshot>
     <screenshot>
       <caption>The settings</caption>
-      <image>https://raw.githubusercontent.com/DerKezorm/nexshot/v0.1.0/docs/settings.png</image>
+      <image>https://raw.githubusercontent.com/DerKezorm/nexshot/v0.1.1/docs/settings.png</image>
     </screenshot>
   </screenshots>
   <content_rating type="oars-1.1"/>
   <releases>
+    <release version="0.1.1" date="2026-12-23">
+      <description>
+        <p>
+          On KDE Plasma, windows can be picked again while another KWin
+          script is loaded: the window under the pointer was not offered and
+          a click took the whole screen.
+        </p>
+      </description>
+    </release>
     <release version="0.1.0" date="2026-12-18"/>
   </releases>
 </component>
