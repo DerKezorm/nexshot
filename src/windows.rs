@@ -4,6 +4,12 @@
 //! `hyprctl`. Elsewhere (GNOME) the list stays empty and a click picks the
 //! whole screen.
 
+use std::path::Path;
+use std::sync::Mutex;
+use std::sync::mpsc::{self, RecvTimeoutError};
+use std::thread::JoinHandle;
+use std::time::Duration;
+
 use zbus::Connection;
 
 use crate::render::RectI;
@@ -35,20 +41,71 @@ for (const w of workspace.stackingOrder) {
 callDBus("io.github.derkezorm.Nexshot", "/io/github/derkezorm/Nexshot", "io.github.derkezorm.Nexshot1", "Windows", out.join(";"));
 "#;
 
-/// Asks KWin to run the script; the answer comes as a call of `Windows`.
-pub async fn ask_kwin(conn: &Connection) -> anyhow::Result<()> {
+/// How long KWin may take to answer with the list.
+const ANSWER_GRACE: Duration = Duration::from_secs(3);
+
+/// The wait for the answer of the script. Dropping the sender ends it.
+#[derive(Default)]
+pub struct Awaited(Mutex<Option<mpsc::Sender<()>>>);
+
+impl Awaited {
+    /// A new wait; an older one that is still on ends without a word.
+    fn begin(&self) -> mpsc::Receiver<()> {
+        let (tx, rx) = mpsc::channel();
+        *self.0.lock().unwrap() = Some(tx);
+        rx
+    }
+
+    /// The list came, or nothing will send one.
+    pub fn done(&self) {
+        self.0.lock().unwrap().take();
+    }
+}
+
+/// Asks KWin to run the script; the answer comes as a call of `Windows`,
+/// which ends the wait with `awaited.done()`. If KWin stays silent, the log
+/// says so; the list is empty then and a click picks the whole screen.
+pub async fn ask_kwin(conn: &Connection, awaited: &Awaited) -> anyhow::Result<()> {
     let dir = dirs::runtime_dir().unwrap_or_else(std::env::temp_dir);
-    let path = dir.join("nexshot-windows.js");
-    std::fs::write(&path, SCRIPT)?;
-    let path = path.to_string_lossy().into_owned();
+    ask(conn, awaited, &dir.join("nexshot-windows.js"), ANSWER_GRACE).await.map(drop)
+}
+
+/// As `ask_kwin`, with the script written to `file`. The thread that waits
+/// for the answer ends with true if none came within `grace`.
+pub(crate) async fn ask(conn: &Connection, awaited: &Awaited, file: &Path, grace: Duration) -> anyhow::Result<JoinHandle<bool>> {
+    std::fs::write(file, SCRIPT)?;
+    // The wait begins before KWin can answer, so a quick answer is not missed.
+    let answer = awaited.begin();
+    if let Err(e) = load_and_start(conn, &file.to_string_lossy()).await {
+        awaited.done();
+        return Err(e);
+    }
+    Ok(std::thread::spawn(move || {
+        let silent = answer.recv_timeout(grace) == Err(RecvTimeoutError::Timeout);
+        if silent {
+            log::warn!("KWin did not send the window list, a click picks the whole screen");
+        }
+        silent
+    }))
+}
+
+/// Loads the script into KWin and has it run.
+async fn load_and_start(conn: &Connection, path: &str) -> anyhow::Result<()> {
     unload(conn).await;
     let reply = conn
         .call_method(Some("org.kde.KWin"), "/Scripting", Some("org.kde.kwin.Scripting"), "loadScript", &(path, SCRIPT_NAME))
         .await?;
     let id: i32 = reply.body().deserialize()?;
     anyhow::ensure!(id >= 0, "KWin did not load the script");
-    let object = format!("/Scripting/Script{id}");
-    conn.call_method(Some("org.kde.KWin"), object.as_str(), Some("org.kde.kwin.Script"), "run", &()).await?;
+    // Not `run` at /Scripting/Script<id>: the number is the length of KWin's
+    // list of scripts, and once an older script was unloaded it is also the
+    // number of a script that is still there. `run` then reaches that other
+    // script, does nothing and reports no error. `start` runs every loaded
+    // script that is not running yet.
+    if let Err(e) = conn.call_method(Some("org.kde.KWin"), "/Scripting", Some("org.kde.kwin.Scripting"), "start", &()).await {
+        unload(conn).await;
+        return Err(e.into());
+    }
     Ok(())
 }
 
@@ -165,9 +222,272 @@ pub fn pick(windows: &[Win], origin: (i32, i32), scale: (f64, f64), size: (i32, 
     RectI { x: x0, y: y0, w: x1 - x0, h: y1 - y0 }
 }
 
+/// A stand-in for KWin's scripting on a connection of its own, for the tests.
+/// It numbers scripts as KWin does: a new one gets the length of the list as
+/// its number, and the object of a number that is taken stays with the script
+/// that has it.
+#[cfg(test)]
+pub(crate) mod kwin {
+    use std::path::PathBuf;
+    use std::sync::atomic::{AtomicUsize, Ordering};
+    use std::sync::{Arc, Mutex};
+
+    use zbus::{Connection, ObjectServer};
+
+    struct Script {
+        name: String,
+        file: String,
+        number: usize,
+        /// False if another script had /Scripting/Script<number> already.
+        has_object: bool,
+        running: bool,
+    }
+
+    #[derive(Default)]
+    struct State {
+        scripts: Vec<Script>,
+        /// Name and source of each script that started, in that order.
+        started: Vec<(String, String)>,
+        calls: Vec<String>,
+        /// What a script does as soon as it runs.
+        on_start: Option<Box<dyn Fn() + Send>>,
+        refuses_start: bool,
+    }
+
+    type Shared = Arc<Mutex<State>>;
+
+    /// Starts a script unless it runs already; only now is its file read.
+    fn run(state: &Shared, name: &str) {
+        let mut state = state.lock().unwrap();
+        let Some(script) = state.scripts.iter_mut().find(|s| s.name == name && !s.running) else {
+            return;
+        };
+        script.running = true;
+        let source = std::fs::read_to_string(&script.file).unwrap_or_default();
+        state.started.push((name.to_string(), source));
+        if let Some(act) = &state.on_start {
+            act();
+        }
+    }
+
+    struct Scripting(Shared);
+
+    #[zbus::interface(name = "org.kde.kwin.Scripting")]
+    impl Scripting {
+        #[zbus(name = "loadScript")]
+        async fn load_script(&self, file: String, name: String, #[zbus(object_server)] server: &ObjectServer) -> i32 {
+            let number = {
+                let mut state = self.0.lock().unwrap();
+                state.calls.push(format!("loadScript {name}"));
+                if state.scripts.iter().any(|s| s.name == name) {
+                    return -1;
+                }
+                state.scripts.len()
+            };
+            let object = ScriptObject { state: self.0.clone(), name: name.clone() };
+            let has_object = server.at(format!("/Scripting/Script{number}"), object).await.unwrap().is_none();
+            self.0.lock().unwrap().scripts.push(Script { name, file, number, has_object, running: false });
+            number as i32
+        }
+
+        #[zbus(name = "unloadScript")]
+        async fn unload_script(&self, name: String, #[zbus(object_server)] server: &ObjectServer) -> bool {
+            let gone = {
+                let mut state = self.0.lock().unwrap();
+                state.calls.push(format!("unloadScript {name}"));
+                let at = state.scripts.iter().position(|s| s.name == name);
+                at.map(|i| state.scripts.remove(i))
+            };
+            let Some(script) = gone else { return false };
+            if script.has_object {
+                server.remove::<ScriptObject, _>(format!("/Scripting/Script{}", script.number)).await.unwrap();
+            }
+            true
+        }
+
+        /// Runs every loaded script that is not running yet.
+        #[zbus(name = "start")]
+        async fn start(&self) -> zbus::fdo::Result<()> {
+            let names: Vec<String> = {
+                let mut state = self.0.lock().unwrap();
+                state.calls.push("start".into());
+                if state.refuses_start {
+                    return Err(zbus::fdo::Error::Failed("no".into()));
+                }
+                state.scripts.iter().map(|s| s.name.clone()).collect()
+            };
+            for name in names {
+                run(&self.0, &name);
+            }
+            Ok(())
+        }
+    }
+
+    /// What KWin has at /Scripting/Script<number>.
+    struct ScriptObject {
+        state: Shared,
+        name: String,
+    }
+
+    #[zbus::interface(name = "org.kde.kwin.Script")]
+    impl ScriptObject {
+        #[zbus(name = "run")]
+        async fn run(&self) {
+            self.state.lock().unwrap().calls.push(format!("run {}", self.name));
+            run(&self.state, &self.name);
+        }
+    }
+
+    pub struct Kwin {
+        state: Shared,
+        _conn: Connection,
+        /// Where the test has nexshot write its script; no other test uses it.
+        pub file: PathBuf,
+    }
+
+    impl Drop for Kwin {
+        fn drop(&mut self) {
+            std::fs::remove_file(&self.file).ok();
+        }
+    }
+
+    /// KWin and a connection to it, as nexshot has one to the session bus.
+    pub fn pair() -> (Kwin, Connection) {
+        let (ours, theirs) = std::os::unix::net::UnixStream::pair().unwrap();
+        let state = Shared::default();
+        let kwin = zbus::connection::Builder::unix_stream(theirs)
+            .server(zbus::Guid::generate())
+            .p2p()
+            .serve_at("/Scripting", Scripting(state.clone()))
+            .build();
+        let nexshot = zbus::connection::Builder::unix_stream(ours).p2p().build();
+        let (kwin, nexshot) = zbus::block_on(futures_util::future::try_join(kwin, nexshot)).unwrap();
+        static NEXT: AtomicUsize = AtomicUsize::new(0);
+        let file = format!("nexshot-kwin-{}-{}.js", std::process::id(), NEXT.fetch_add(1, Ordering::Relaxed));
+        (Kwin { state, _conn: kwin, file: std::env::temp_dir().join(file) }, nexshot)
+    }
+
+    impl Kwin {
+        /// The names of the loaded scripts.
+        pub fn loaded(&self) -> Vec<String> {
+            self.state.lock().unwrap().scripts.iter().map(|s| s.name.clone()).collect()
+        }
+
+        pub fn number(&self, name: &str) -> Option<usize> {
+            self.state.lock().unwrap().scripts.iter().find(|s| s.name == name).map(|s| s.number)
+        }
+
+        /// The names of the scripts that started, in that order.
+        pub fn started(&self) -> Vec<String> {
+            self.state.lock().unwrap().started.iter().map(|(name, _)| name.clone()).collect()
+        }
+
+        /// What KWin read when the script started.
+        pub fn source(&self, name: &str) -> Option<String> {
+            self.state.lock().unwrap().started.iter().find(|(n, _)| n == name).map(|(_, source)| source.clone())
+        }
+
+        /// Has every script do this as soon as it runs, before KWin has answered `start`.
+        pub fn when_a_script_starts(&self, act: impl Fn() + Send + 'static) {
+            self.state.lock().unwrap().on_start = Some(Box::new(act));
+        }
+
+        /// From now on `start` fails.
+        pub fn refuse_start(&self) {
+            self.state.lock().unwrap().refuses_start = true;
+        }
+
+        /// Every call KWin got, in the order they came.
+        pub fn calls(&self) -> Vec<String> {
+            self.state.lock().unwrap().calls.clone()
+        }
+    }
+
+    /// Another program loads a script of its own and starts it.
+    pub async fn load(conn: &Connection, name: &str) -> i32 {
+        let reply = conn
+            .call_method(Some("org.kde.KWin"), "/Scripting", Some("org.kde.kwin.Scripting"), "loadScript", &("/nowhere.js", name))
+            .await
+            .unwrap();
+        conn.call_method(Some("org.kde.KWin"), "/Scripting", Some("org.kde.kwin.Scripting"), "start", &()).await.unwrap();
+        reply.body().deserialize().unwrap()
+    }
+
+    /// Another program takes its script away.
+    pub async fn unload(conn: &Connection, name: &str) {
+        conn.call_method(Some("org.kde.KWin"), "/Scripting", Some("org.kde.kwin.Scripting"), "unloadScript", &(name,)).await.unwrap();
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// Far longer than a test takes: a wait that ends sooner was ended.
+    const LONG: Duration = Duration::from_secs(20);
+
+    #[test]
+    fn the_script_runs_though_its_number_belongs_to_another() {
+        let (kwin, conn) = kwin::pair();
+        zbus::block_on(async {
+            // Two scripts of other programs; the older one goes, the newer one stays.
+            assert_eq!(kwin::load(&conn, "older").await, 0);
+            assert_eq!(kwin::load(&conn, "newer").await, 1);
+            kwin::unload(&conn, "older").await;
+            ask(&conn, &Awaited::default(), &kwin.file, LONG).await.unwrap();
+        });
+        assert_eq!(kwin.number("newer"), Some(1));
+        assert_eq!(kwin.number(SCRIPT_NAME), Some(1), "KWin gives out a number that is taken");
+        assert_eq!(kwin.started(), ["older", "newer", SCRIPT_NAME]);
+        assert_eq!(kwin.source(SCRIPT_NAME).as_deref(), Some(SCRIPT));
+    }
+
+    #[test]
+    fn a_script_kwin_does_not_start_is_taken_away_again() {
+        let (kwin, conn) = kwin::pair();
+        kwin.refuse_start();
+        assert!(zbus::block_on(ask(&conn, &Awaited::default(), &kwin.file, LONG)).is_err());
+        assert!(kwin.loaded().is_empty(), "{:?}", kwin.calls());
+    }
+
+    #[test]
+    fn silence_from_kwin_is_noticed() {
+        let (kwin, conn) = kwin::pair();
+        let awaited = Awaited::default();
+        // Nobody answers for the script.
+        let wait = zbus::block_on(ask(&conn, &awaited, &kwin.file, Duration::from_millis(50))).unwrap();
+        assert!(wait.join().unwrap());
+        assert_eq!(kwin.started(), [SCRIPT_NAME]);
+    }
+
+    #[test]
+    fn an_answer_that_comes_at_once_is_not_missed() {
+        let (kwin, conn) = kwin::pair();
+        let awaited = std::sync::Arc::new(Awaited::default());
+        // The script answers while KWin still works on `start`.
+        kwin.when_a_script_starts({
+            let awaited = awaited.clone();
+            move || awaited.done()
+        });
+        let wait = zbus::block_on(ask(&conn, &awaited, &kwin.file, LONG)).unwrap();
+        assert!(!wait.join().unwrap());
+    }
+
+    #[test]
+    fn a_new_request_ends_the_wait_of_the_one_before() {
+        let (kwin, conn) = kwin::pair();
+        let awaited = Awaited::default();
+        let (first, second) = zbus::block_on(async {
+            let first = ask(&conn, &awaited, &kwin.file, LONG).await.unwrap();
+            (first, ask(&conn, &awaited, &kwin.file, LONG).await.unwrap())
+        });
+        assert!(!first.join().unwrap(), "the first wait is over and found nothing missing");
+        // The script left from the first request made room for the second.
+        assert_eq!(kwin.loaded(), [SCRIPT_NAME]);
+        assert_eq!(kwin.started(), [SCRIPT_NAME, SCRIPT_NAME]);
+        awaited.done();
+        assert!(!second.join().unwrap());
+    }
 
     #[test]
     fn the_list_is_read_and_junk_left_out() {

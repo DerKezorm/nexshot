@@ -38,3 +38,5 @@ panic = "abort"
 
 [dev-dependencies]
 qrcode = { version = "0.15.0", default-features = false }
+# Peer-to-peer connections, for the stand-in KWin of the tests.
+zbus = { version = "6.7.0", features = ["p2p"] }

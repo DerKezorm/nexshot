@@ -95,6 +95,8 @@ struct Service {
     conn: Connection,
     shared: Shared,
     tx: Sender<Msg>,
+    /// The wait for the window list from KWin.
+    awaited: crate::windows::Awaited,
 }
 
 impl Service {
@@ -112,7 +114,7 @@ impl Service {
         if let Some(wins) = crate::windows::from_compositor() {
             log::info!("window list: {} windows", wins.len());
             *self.shared.windows.lock().unwrap() = wins;
-        } else if let Err(e) = crate::windows::ask_kwin(&self.conn).await {
+        } else if let Err(e) = crate::windows::ask_kwin(&self.conn, &self.awaited).await {
             log::debug!("no window list: {e:#}");
         }
         let msg = match capture::capture_all(&self.conn, &outputs).await {
@@ -147,6 +149,7 @@ impl Service {
         let wins = crate::windows::parse(&list);
         log::info!("window list: {} windows", wins.len());
         *self.shared.windows.lock().unwrap() = wins;
+        self.awaited.done();
         crate::windows::unload(&self.conn).await;
     }
 }
@@ -185,7 +188,7 @@ pub fn spawn(shared: Shared, tx: Sender<Msg>, start: Start) -> Result<()> {
         zbus::block_on(async move {
             let setup = async {
                 let conn = Connection::session().await?;
-                let service = Service { conn: conn.clone(), shared, tx };
+                let service = Service { conn: conn.clone(), shared, tx, awaited: Default::default() };
                 conn.object_server().at(PATH, service).await?;
                 conn.request_name(BUS_NAME).await?;
                 Ok::<_, anyhow::Error>(conn)
@@ -211,4 +214,39 @@ pub fn spawn(shared: Shared, tx: Sender<Msg>, start: Start) -> Result<()> {
         })
     })?;
     ready_rx.recv().map_err(|_| anyhow!("bus thread ended"))?
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::windows::kwin;
+
+    #[test]
+    fn the_list_from_the_script_ends_the_wait_for_it() {
+        let (kwin, conn) = kwin::pair();
+        let (tx, _rx) = smithay_client_toolkit::reexports::calloop::channel::channel();
+        let shared = Shared {
+            outputs: Default::default(),
+            busy: Default::default(),
+            recording: Default::default(),
+            windows: Default::default(),
+            activation: Default::default(),
+        };
+        let service = Service { conn, shared, tx, awaited: Default::default() };
+        // Far longer than the test takes: a wait that ends sooner was ended.
+        let long = std::time::Duration::from_secs(20);
+        let wait = zbus::block_on(async {
+            let wait = crate::windows::ask(&service.conn, &service.awaited, &kwin.file, long).await.unwrap();
+            // What the script calls.
+            service.windows("0,0,1646,30;246,155,1152,748".into()).await;
+            wait
+        });
+        assert!(!wait.join().unwrap(), "the wait is over and found nothing missing");
+        assert_eq!(service.shared.windows.lock().unwrap().len(), 2);
+        let script = "nexshot-windows";
+        assert_eq!(
+            kwin.calls(),
+            [format!("unloadScript {script}"), format!("loadScript {script}"), "start".into(), format!("unloadScript {script}")]
+        );
+    }
 }
