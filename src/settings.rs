@@ -35,6 +35,7 @@ use crate::overlay::{App, NoEvents, ScaleData};
 use crate::i18n::{Text, tr};
 use crate::ocr;
 use crate::render::{self, Canvas, Icon, RectI, Rgba};
+use crate::theme::theme;
 
 const WIDTH: f32 = 820.0;
 const MIN_HEIGHT: f32 = 560.0;
@@ -48,15 +49,6 @@ const PAD: f32 = 20.0;
 const BODY: f32 = 14.0;
 const SMALL: f32 = 13.0;
 
-const BG: Rgba = Rgba(0x1e, 0x20, 0x24, 0xff);
-const SIDE_BG: Rgba = Rgba(0x18, 0x1a, 0x1e, 0xff);
-const CARD: Rgba = Rgba(0x26, 0x29, 0x2e, 0xff);
-const FIELD: Rgba = Rgba(0x2a, 0x2d, 0x33, 0xff);
-const BUTTON: Rgba = Rgba(0x33, 0x36, 0x3d, 0xff);
-const BUTTON_HOVER: Rgba = Rgba(0x40, 0x44, 0x4c, 0xff);
-const MUTED: Rgba = Rgba(0xa3, 0xa7, 0xae, 0xff);
-const LINE: Rgba = Rgba(0x33, 0x36, 0x3d, 0xff);
-const BAD: Rgba = Rgba(0xff, 0x8a, 0x80, 0xff);
 /// The choices for how long a nextrans drawer stays.
 const DAYS: [u32; 3] = [1, 7, 30];
 const DELAYS: [u32; 3] = [3, 5, 10];
@@ -264,44 +256,44 @@ impl View {
         let button = |c: &mut Option<&mut Canvas>, hits: &mut Vec<(Hit, R)>, hit: Hit, r: R, label: &str, accent: bool| {
             let color = match (accent, hover == Some(hit)) {
                 (true, false) => render::ACCENT,
-                (true, true) => Rgba(0x6a, 0xa1, 0xff, 0xff),
-                (false, false) => BUTTON,
-                (false, true) => BUTTON_HOVER,
+                (true, true) => theme().accent_hover,
+                (false, false) => theme().button,
+                (false, true) => theme().button_hover,
             };
             rect(c, r, 8.0, color);
             let w = tw(BODY, label);
-            text(c, BODY, r.x + (r.w - w) / 2.0, r.y + r.h / 2.0 + BODY * 0.36, label, render::TEXT);
+            text(c, BODY, r.x + (r.w - w) / 2.0, r.y + r.h / 2.0 + BODY * 0.36, label, if accent { theme().on_accent } else { theme().text });
             hits.push((hit, r));
         };
         let button_w = |label: &str| tw(BODY, label) + 32.0;
         let chip = |c: &mut Option<&mut Canvas>, hits: &mut Vec<(Hit, R)>, hit: Hit, r: R, label: &str, on: bool| {
             let color = match (on, hover == Some(hit)) {
                 (true, _) => render::ACCENT,
-                (false, false) => BUTTON,
-                (false, true) => BUTTON_HOVER,
+                (false, false) => theme().button,
+                (false, true) => theme().button_hover,
             };
             rect(c, r, r.h / 2.0, color);
-            text(c, BODY, r.x + 16.0, r.y + r.h / 2.0 + BODY * 0.36, label, render::TEXT);
+            text(c, BODY, r.x + 16.0, r.y + r.h / 2.0 + BODY * 0.36, label, if on { theme().on_accent } else { theme().text });
             hits.push((hit, r));
         };
         let editing = self.editing;
         let input = |c: &mut Option<&mut Canvas>, hits: &mut Vec<(Hit, R)>, hit: Hit, field: Field, r: R, value: &str, empty: &str| {
             let on = editing == Some(field);
-            let border = if on { render::ACCENT } else if hover == Some(hit) { BUTTON_HOVER } else { LINE };
+            let border = if on { render::ACCENT } else if hover == Some(hit) { theme().button_hover } else { theme().line };
             rect(c, r, 8.0, border);
-            rect(c, R { x: r.x + 1.5, y: r.y + 1.5, w: r.w - 3.0, h: r.h - 3.0 }, 7.0, FIELD);
+            rect(c, R { x: r.x + 1.5, y: r.y + 1.5, w: r.w - 3.0, h: r.h - 3.0 }, 7.0, theme().field);
             let x = r.x + 14.0;
             let base = r.y + r.h / 2.0 + BODY * 0.36;
             // Long values show their end, where typing happens.
             let shown = ellipsize_start(value, r.w - 34.0, |s| tw(BODY, s));
             if value.is_empty() && !on {
-                text(c, BODY, x, base, empty, MUTED);
+                text(c, BODY, x, base, empty, theme().muted);
             } else {
-                text(c, BODY, x, base, &shown, render::TEXT);
+                text(c, BODY, x, base, &shown, theme().text);
             }
             if on {
                 let cx = x + tw(BODY, &shown) + 1.5;
-                rect(c, R { x: cx, y: r.y + 10.0, w: 1.7, h: r.h - 20.0 }, 0.0, render::TEXT);
+                rect(c, R { x: cx, y: r.y + 10.0, w: 1.7, h: r.h - 20.0 }, 0.0, theme().text);
             }
             hits.push((hit, r));
         };
@@ -315,17 +307,17 @@ impl View {
             y
         };
         let label = |c: &mut Option<&mut Canvas>, y: f32, s: &str| {
-            text(c, SMALL, CONTENT_X, y + SMALL, s, MUTED);
+            text(c, SMALL, CONTENT_X, y + SMALL, s, theme().muted);
             y + SMALL + 10.0
         };
-        let card = |c: &mut Option<&mut Canvas>, y: f32, h: f32| rect(c, R { x: CONTENT_X, y, w: CONTENT_W, h }, 12.0, CARD);
-        let rule = |c: &mut Option<&mut Canvas>, y: f32| rect(c, R { x: CONTENT_X + PAD, y, w: CONTENT_W - 2.0 * PAD, h: 1.0 }, 0.0, LINE);
+        let card = |c: &mut Option<&mut Canvas>, y: f32, h: f32| rect(c, R { x: CONTENT_X, y, w: CONTENT_W, h }, 12.0, theme().card);
+        let rule = |c: &mut Option<&mut Canvas>, y: f32| rect(c, R { x: CONTENT_X + PAD, y, w: CONTENT_W - 2.0 * PAD, h: 1.0 }, 0.0, theme().line);
 
         // The side bar: who we are, then the pages.
-        rect(&mut c, R { x: 0.0, y: 0.0, w: SIDE, h: height.max(1.0) }, 0.0, SIDE_BG);
+        rect(&mut c, R { x: 0.0, y: 0.0, w: SIDE, h: height.max(1.0) }, 0.0, theme().side_bg);
         image(&mut c, self.icons.get(&None), 22.0, 26.0, 40.0);
-        text(&mut c, 17.0, 74.0, 42.0, "nexshot", render::TEXT);
-        text(&mut c, SMALL, 74.0, 64.0, env!("CARGO_PKG_VERSION"), MUTED);
+        text(&mut c, 17.0, 74.0, 42.0, "nexshot", theme().text);
+        text(&mut c, SMALL, 74.0, 64.0, env!("CARGO_PKG_VERSION"), theme().muted);
         let mut y = 100.0;
         for p in Page::ALL {
             let r = R { x: 12.0, y, w: SIDE - 24.0, h: 42.0 };
@@ -333,10 +325,10 @@ impl View {
             if p == page {
                 rect(&mut c, r, 9.0, Rgba(0x4c, 0x8d, 0xff, 0x38));
             } else if hover == Some(hit) {
-                rect(&mut c, r, 9.0, BUTTON);
+                rect(&mut c, r, 9.0, theme().button);
             }
-            icon(&mut c, p.icon(), 26.0, y + 10.0, 22.0, if p == page { render::TEXT } else { MUTED });
-            text(&mut c, BODY, 60.0, y + 21.0 + BODY * 0.36, tr(p.title()), render::TEXT);
+            icon(&mut c, p.icon(), 26.0, y + 10.0, 22.0, if p == page { theme().text } else { theme().muted });
+            text(&mut c, BODY, 60.0, y + 21.0 + BODY * 0.36, tr(p.title()), theme().text);
             hits.push((hit, r));
             y += 46.0;
         }
@@ -344,7 +336,7 @@ impl View {
 
         // The page.
         let mut y = 34.0;
-        text(&mut c, 22.0, CONTENT_X, y + 24.0, tr(page.title()), render::TEXT);
+        text(&mut c, 22.0, CONTENT_X, y + 24.0, tr(page.title()), theme().text);
         y += 58.0;
         let inner_x = CONTENT_X + PAD;
         let inner_w = CONTENT_W - 2.0 * PAD;
@@ -367,9 +359,9 @@ impl View {
                     }
                     let change = tr(Text::Change);
                     let bw = button_w(change);
-                    text(&mut c, BODY, inner_x, ry + 30.0, name, render::TEXT);
+                    text(&mut c, BODY, inner_x, ry + 30.0, name, theme().text);
                     let shown = ellipsize_start(&tilde(&path), inner_w - bw - 16.0, |s| tw(SMALL, s));
-                    text(&mut c, SMALL, inner_x, ry + 52.0, &shown, MUTED);
+                    text(&mut c, SMALL, inner_x, ry + 52.0, &shown, theme().muted);
                     button(&mut c, &mut hits, Hit::Folder(kind), R { x: right - bw, y: ry + 17.0, w: bw, h: 38.0 }, change, false);
                 }
                 y += 2.0 * row + 28.0;
@@ -381,8 +373,8 @@ impl View {
                     let mut iy = y + PAD;
                     input(c, hits, Hit::Name, Field::Name, R { x: inner_x, y: iy, w: inner_w, h: 42.0 }, &config.file_name, "");
                     iy += 42.0 + 12.0;
-                    iy = para(c, inner_x, iy, inner_w, &example, MUTED);
-                    para(c, inner_x, iy + 2.0, inner_w, tr(Text::Placeholders), MUTED) + PAD - 4.0 - y
+                    iy = para(c, inner_x, iy, inner_w, &example, theme().muted);
+                    para(c, inner_x, iy + 2.0, inner_w, tr(Text::Placeholders), theme().muted) + PAD - 4.0 - y
                 };
                 let h = body(&mut None, &mut Vec::new());
                 card(&mut c, y, h);
@@ -393,7 +385,7 @@ impl View {
                 y = label(&mut c, y, tr(Text::DelayTitle));
                 card(&mut c, y, 76.0);
                 let words = tr(Text::DelayIntro);
-                text(&mut c, SMALL, inner_x, y + 38.0 + SMALL * 0.36, words, MUTED);
+                text(&mut c, SMALL, inner_x, y + 38.0 + SMALL * 0.36, words, theme().muted);
                 let mut x = right;
                 for d in DELAYS.iter().rev() {
                     let name = tr(Text::Seconds).replace("{}", &d.to_string());
@@ -418,10 +410,10 @@ impl View {
                 y += 76.0;
             }
             Page::Ocr => {
-                y = para(&mut c, CONTENT_X, y, CONTENT_W, tr(Text::OcrIntro), MUTED) + 16.0;
+                y = para(&mut c, CONTENT_X, y, CONTENT_W, tr(Text::OcrIntro), theme().muted) + 16.0;
                 if self.langs.is_empty() {
                     card(&mut c, y, 70.0);
-                    para(&mut c, inner_x, y + 22.0, inner_w, tr(Text::NoTesseract), render::TEXT);
+                    para(&mut c, inner_x, y + 22.0, inner_w, tr(Text::NoTesseract), theme().text);
                     y += 70.0;
                 } else {
                     let auto = config.ocr_languages.iter().all(|l| !self.langs.contains(l));
@@ -449,7 +441,7 @@ impl View {
                 }
             }
             Page::Apps => {
-                y = para(&mut c, CONTENT_X, y, CONTENT_W, tr(Text::NexappsIntro), MUTED) + 16.0;
+                y = para(&mut c, CONTENT_X, y, CONTENT_W, tr(Text::NexappsIntro), theme().muted) + 16.0;
                 for t in Target::ALL {
                     let url = config.nexapps.url(t);
                     let linked = !url.is_empty() && self.keys.contains(&t);
@@ -457,9 +449,9 @@ impl View {
                     let draw_card = |c: &mut Option<&mut Canvas>, hits: &mut Vec<(Hit, R)>| -> f32 {
                         let mut cy = y + 18.0;
                         image(c, self.icons.get(&Some(t)), inner_x, cy, 46.0);
-                        text(c, 16.0, inner_x + 62.0, cy + 19.0, t.id(), render::TEXT);
+                        text(c, 16.0, inner_x + 62.0, cy + 19.0, t.id(), theme().text);
                         let status = if linked { tr(Text::LinkedAs).replace("{}", nexapps::host_of(url)) } else { tr(Text::NotLinked).into() };
-                        text(c, SMALL, inner_x + 62.0, cy + 40.0, &status, MUTED);
+                        text(c, SMALL, inner_x + 62.0, cy + 40.0, &status, theme().muted);
                         if self.open != Some(t) {
                             let (hit, word) = if linked { (Hit::Disconnect(t), tr(Text::Disconnect)) } else { (Hit::Connect(t), tr(Text::Connect)) };
                             let bw = button_w(word);
@@ -469,12 +461,12 @@ impl View {
                         if self.open == Some(t) {
                             rule(c, cy);
                             cy += 18.0;
-                            text(c, SMALL, inner_x, cy + SMALL, tr(Text::Address), MUTED);
+                            text(c, SMALL, inner_x, cy + SMALL, tr(Text::Address), theme().muted);
                             cy += SMALL + 8.0;
                             let placeholder = format!("https://{}.example.org", t.id());
                             input(c, hits, Hit::Url(t), Field::Url(t), R { x: inner_x, y: cy, w: inner_w, h: 42.0 }, &self.draft_url, &placeholder);
                             cy += 42.0 + 14.0;
-                            text(c, SMALL, inner_x, cy + SMALL, tr(Text::ApiKey), MUTED);
+                            text(c, SMALL, inner_x, cy + SMALL, tr(Text::ApiKey), theme().muted);
                             cy += SMALL + 8.0;
                             let masked = mask(&self.draft_key);
                             input(c, hits, Hit::Key(t), Field::Key(t), R { x: inner_x, y: cy, w: inner_w, h: 42.0 }, &masked, tr(Text::PasteKey));
@@ -484,9 +476,9 @@ impl View {
                                 Target::Paper => Text::PaperKey,
                                 Target::Trans => Text::TransKey,
                             };
-                            cy = para(c, inner_x, cy, inner_w, tr(hint), MUTED);
+                            cy = para(c, inner_x, cy, inner_w, tr(hint), theme().muted);
                             if let Some(problem) = &self.problem {
-                                cy = para(c, inner_x, cy + 4.0, inner_w, problem, BAD);
+                                cy = para(c, inner_x, cy + 4.0, inner_w, problem, theme().bad);
                             }
                             cy += 12.0;
                             let check = if self.checking { tr(Text::Checking) } else { tr(Text::CheckSave) };
@@ -501,7 +493,7 @@ impl View {
                             rule(c, cy);
                             cy += 14.0;
                             let words = tr(Text::TransDays);
-                            text(c, SMALL, inner_x, cy + 18.0 + SMALL * 0.36, words, MUTED);
+                            text(c, SMALL, inner_x, cy + 18.0 + SMALL * 0.36, words, theme().muted);
                             let mut x = inner_x + tw(SMALL, words) + 14.0;
                             for d in DAYS {
                                 let name = if d == 1 { tr(Text::Day1).to_string() } else { tr(Text::Days).replace("{}", &d.to_string()) };
@@ -542,7 +534,7 @@ impl View {
                 let bind = bind.map(|b| b.replace("{}", &keys));
                 let button_space = bind.as_deref().map(|b| button_w(b) + 16.0).unwrap_or(0.0);
                 let top = y;
-                let mut end = para(&mut None, inner_x, y + PAD, inner_w - button_space, &words, render::TEXT);
+                let mut end = para(&mut None, inner_x, y + PAD, inner_w - button_space, &words, theme().text);
                 if line.is_some() {
                     end += 8.0 + 36.0;
                 }
@@ -550,16 +542,16 @@ impl View {
                 card(&mut c, top, h);
                 // Beside a button the words sit in the middle of the card.
                 let words_y = if bind.is_some() {
-                    let words_h = para(&mut None, 0.0, 0.0, inner_w - button_space, &words, render::TEXT) - SMALL * 0.5;
+                    let words_h = para(&mut None, 0.0, 0.0, inner_w - button_space, &words, theme().text) - SMALL * 0.5;
                     top + (h - words_h) / 2.0 - 4.0
                 } else {
                     y + PAD
                 };
-                para(&mut c, inner_x, words_y, inner_w - button_space, &words, render::TEXT);
+                para(&mut c, inner_x, words_y, inner_w - button_space, &words, theme().text);
                 if let Some(line) = line {
                     let r = R { x: inner_x, y: end - 36.0, w: inner_w, h: 32.0 };
-                    rect(&mut c, r, 6.0, FIELD);
-                    text(&mut c, SMALL, r.x + 12.0, r.y + r.h / 2.0 + SMALL * 0.36, line, render::TEXT);
+                    rect(&mut c, r, 6.0, theme().field);
+                    text(&mut c, SMALL, r.x + 12.0, r.y + r.h / 2.0 + SMALL * 0.36, line, theme().text);
                 }
                 if let Some(b) = &bind {
                     let w = button_w(b);
@@ -578,22 +570,22 @@ impl View {
                         rule(&mut c, ry);
                     }
                     let kw = tw(SMALL, keys) + 16.0;
-                    rect(&mut c, R { x: inner_x, y: ry + 8.0, w: kw, h: 24.0 }, 6.0, BUTTON);
-                    text(&mut c, SMALL, inner_x + 8.0, ry + 20.0 + SMALL * 0.36, keys, render::TEXT);
+                    rect(&mut c, R { x: inner_x, y: ry + 8.0, w: kw, h: 24.0 }, 6.0, theme().button);
+                    text(&mut c, SMALL, inner_x + 8.0, ry + 20.0 + SMALL * 0.36, keys, theme().text);
                     let shown = ellipsize_end(what, inner_w - keys_w - 8.0, |s| tw(SMALL, s));
-                    text(&mut c, SMALL, inner_x + keys_w + 8.0, ry + 20.0 + SMALL * 0.36, &shown, MUTED);
+                    text(&mut c, SMALL, inner_x + keys_w + 8.0, ry + 20.0 + SMALL * 0.36, &shown, theme().muted);
                     ry += row;
                 }
                 y = ry + 4.0;
             }
             Page::About => {
-                y = para(&mut c, CONTENT_X, y, CONTENT_W, tr(Text::AboutWhat), MUTED) + 16.0;
+                y = para(&mut c, CONTENT_X, y, CONTENT_W, tr(Text::AboutWhat), theme().muted) + 16.0;
 
                 // The licence, read from Cargo.toml so it cannot drift.
                 let licence = tr(Text::AboutLicence).replace("{}", env!("CARGO_PKG_LICENSE"));
                 let body = |c: &mut Option<&mut Canvas>| -> f32 {
-                    text(c, BODY, inner_x, y + PAD + BODY, &licence, render::TEXT);
-                    para(c, inner_x, y + PAD + BODY + 8.0, inner_w, tr(Text::AboutFree), MUTED) + PAD - 4.0 - y
+                    text(c, BODY, inner_x, y + PAD + BODY, &licence, theme().text);
+                    para(c, inner_x, y + PAD + BODY + 8.0, inner_w, tr(Text::AboutFree), theme().muted) + PAD - 4.0 - y
                 };
                 let h = body(&mut None);
                 card(&mut c, y, h);
@@ -608,11 +600,11 @@ impl View {
                 let body = |c: &mut Option<&mut Canvas>| -> f32 {
                     let mut iy = y + PAD - 4.0;
                     for (licence, names) in &groups {
-                        text(c, SMALL, inner_x, iy + SMALL, licence, render::TEXT);
-                        iy = para(c, inner_x + col, iy, inner_w - col, &names.join(", "), MUTED) + 6.0;
+                        text(c, SMALL, inner_x, iy + SMALL, licence, theme().text);
+                        iy = para(c, inner_x + col, iy, inner_w - col, &names.join(", "), theme().muted) + 6.0;
                     }
                     rule(c, iy + 2.0);
-                    para(c, inner_x, iy + 14.0, inner_w, &more, MUTED) + PAD - 8.0 - y
+                    para(c, inner_x, iy + 14.0, inner_w, &more, theme().muted) + PAD - 8.0 - y
                 };
                 let h = body(&mut None);
                 card(&mut c, y, h);
@@ -628,9 +620,9 @@ impl View {
                 let mut ry = y + 6.0;
                 for (name, licence, what) in progs {
                     let base = ry + row / 2.0 + SMALL * 0.36;
-                    text(&mut c, SMALL, inner_x, base, name, render::TEXT);
-                    text(&mut c, SMALL, inner_x + name_w, base, tr(*what), MUTED);
-                    text(&mut c, SMALL, right - tw(SMALL, licence), base, licence, MUTED);
+                    text(&mut c, SMALL, inner_x, base, name, theme().text);
+                    text(&mut c, SMALL, inner_x + name_w, base, tr(*what), theme().muted);
+                    text(&mut c, SMALL, right - tw(SMALL, licence), base, licence, theme().muted);
                     ry += row;
                 }
                 y = ry + 6.0;
@@ -641,9 +633,9 @@ impl View {
         if self.own_decorations {
             let r = R { x: WIDTH - 48.0, y: 16.0, w: 32.0, h: 32.0 };
             if hover == Some(Hit::CloseWindow) {
-                rect(&mut c, r, 16.0, BUTTON_HOVER);
+                rect(&mut c, r, 16.0, theme().button_hover);
             }
-            icon(&mut c, Icon::Close, r.x + 6.0, r.y + 6.0, 20.0, MUTED);
+            icon(&mut c, Icon::Close, r.x + 6.0, r.y + 6.0, 20.0, theme().muted);
             hits.push((Hit::CloseWindow, r));
         }
         (hits, (y + 36.0).max(side_h))
@@ -823,8 +815,9 @@ impl SettingsWindow {
             self.pool = Some(pool);
             return;
         };
+        let bg = theme().bg;
         for px in data.chunks_exact_mut(4) {
-            px.copy_from_slice(&[BG.2, BG.1, BG.0, 0xff]);
+            px.copy_from_slice(&[bg.2, bg.1, bg.0, 0xff]);
         }
         let mut c = Canvas { data, width: bw, height: bh };
         self.view.paint(Some(&mut c), k, self.view.page, config, font);
@@ -1187,6 +1180,8 @@ mod tests {
         let dir = std::path::PathBuf::from(std::env::var("NEXSHOT_PAGES").expect("NEXSHOT_PAGES"));
         // NEXSHOT_LANG=en shows another language than the desktop's.
         crate::i18n::set_language(&std::env::var("NEXSHOT_LANG").unwrap_or_default());
+        // NEXSHOT_LIGHT=1 draws the light look.
+        crate::theme::set_light(std::env::var_os("NEXSHOT_LIGHT").is_some());
         let font = render::load_font();
         let config = Config::default();
         let mut view = View::new(ocr::installed_languages());
@@ -1216,8 +1211,9 @@ mod tests {
             view.draft_key = if open.is_some() { "ntr_abcdefghijklmnop".into() } else { String::new() };
             let (w, h) = ((WIDTH * k).ceil() as i32, (view.height * k).ceil() as i32);
             let mut data = vec![0u8; (w * h * 4) as usize];
+            let bg = theme().bg;
             for px in data.chunks_exact_mut(4) {
-                px.copy_from_slice(&[BG.2, BG.1, BG.0, 0xff]);
+                px.copy_from_slice(&[bg.2, bg.1, bg.0, 0xff]);
             }
             let mut c = Canvas { data: &mut data, width: w, height: h };
             view.paint(Some(&mut c), k, page, &config, font.as_ref());

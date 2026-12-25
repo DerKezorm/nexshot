@@ -15,6 +15,7 @@ use crate::i18n::{Text, tr};
 use crate::nexapps::Target;
 use crate::record::Sound;
 use crate::render::{self, Canvas, Icon, RectI, Rgba};
+use crate::theme::theme;
 
 pub const RED: Rgba = Rgba(0xe5, 0x3e, 0x3e, 0xff);
 
@@ -326,15 +327,15 @@ pub fn draw(
     }
     if let Some(font) = font {
         let tx = panel.status_x + if send.is_some() { px(26.0) } else { px(18.0) };
-        c.text(font, fpx, tx, cy + fpx * 0.36, &text, if warn { RED } else { render::TEXT });
+        c.text(font, fpx, tx, cy + fpx * 0.36, &text, if warn { RED } else { theme().text });
     }
     let isz = px(20.0);
-    let dim = Rgba(0xf2, 0xf3, 0xf5, 0x55);
+    let dim = theme().disabled;
     for &(b, r) in &panel.buttons {
         if hover == Some(b) && !busy && b != RecButton::Field {
-            c.fill_round_rect(r, px(7.0), render::PANEL_HOVER);
+            c.fill_round_rect(r, px(7.0), theme().panel_hover);
         }
-        let ink = if busy { dim } else if matches!(b, RecButton::Stop | RecButton::Record) { RED } else { render::TEXT };
+        let ink = if busy { dim } else if matches!(b, RecButton::Stop | RecButton::Record) { RED } else { theme().text };
         match b {
             RecButton::App(t) => {
                 if let Some(img) = icons.get(&Some(t)) {
@@ -346,7 +347,7 @@ pub fn draw(
             RecButton::Field => {
                 let inset = px(3.0) as i32;
                 let field = RectI { x: r.x + inset, y: r.y + inset, w: r.w - 2 * inset, h: r.h - 2 * inset };
-                c.fill_round_rect(field, px(6.0), Rgba(0x10, 0x12, 0x15, 0xff));
+                c.fill_round_rect(field, px(6.0), theme().panel_field);
                 let (Some(v), Some(font)) = (send, font) else { continue };
                 let x0 = field.x as f32 + px(10.0);
                 let room = field.w as f32 - px(24.0);
@@ -364,10 +365,10 @@ pub fn draw(
                 };
                 // An empty field's hint starts just after the caret.
                 let tx = if muted && !v.busy { x0 + px(5.0) } else { x0 };
-                c.text(font, fpx, tx, cy + fpx * 0.36, &shown, if muted { dim } else { render::TEXT });
+                c.text(font, fpx, tx, cy + fpx * 0.36, &shown, if muted { dim } else { theme().text });
                 if !v.busy {
                     let cx = if muted { x0 } else { x0 + render::text_width(font, fpx, &shown) + px(1.0) };
-                    c.fill_rect_f(cx, cy - px(9.0), px(1.6), px(18.0), render::TEXT);
+                    c.fill_rect_f(cx, cy - px(9.0), px(1.6), px(18.0), theme().text);
                 }
                 continue;
             }
@@ -382,9 +383,9 @@ pub fn draw(
                     (_, false) => Icon::MicOff,
                 };
                 if on {
-                    c.fill_round_rect(r, px(7.0), Rgba(0x4c, 0x8d, 0xff, 0x55));
+                    c.fill_round_rect(r, px(7.0), theme().active);
                 }
-                let ink = if on { render::TEXT } else { Rgba(0xf2, 0xf3, 0xf5, 0x99) };
+                let ink = if on { theme().text } else { theme().off };
                 let ix = r.x as f32 + px(12.0);
                 c.icon(icon, ix, cy - isz / 2.0, isz, ink);
                 if let (Some(t), Some(font)) = (b.label(), font) {
@@ -399,7 +400,7 @@ pub fn draw(
                     c.image(img, ix, cy - isz / 2.0, isz);
                 }
                 if let Some(font) = font {
-                    c.text(font, fpx, ix + isz + px(8.0), cy + fpx * 0.36, tr(Text::Send), if busy { dim } else { render::TEXT });
+                    c.text(font, fpx, ix + isz + px(8.0), cy + fpx * 0.36, tr(Text::Send), if busy { dim } else { theme().text });
                 }
                 continue;
             }
@@ -409,7 +410,7 @@ pub fn draw(
             (Some(t), Some(font)) => {
                 let ix = r.x as f32 + px(12.0);
                 c.icon(b.icon(), ix, cy - isz / 2.0, isz, ink);
-                let label_ink = if busy { dim } else { render::TEXT };
+                let label_ink = if busy { dim } else { theme().text };
                 c.text(font, fpx, ix + isz + px(8.0), cy + fpx * 0.36, tr(t), label_ink);
             }
             _ => c.icon(b.icon(), r.x as f32 + (r.w as f32 - isz) / 2.0, cy - isz / 2.0, isz, ink),
@@ -441,7 +442,7 @@ pub fn draw(
         }
         let tx = (r.x + r.w / 2 - w / 2).clamp(0, (c.width - w).max(0));
         c.panel(RectI { x: tx, y: ty, w, h }, px(6.0), px(1.0));
-        c.text(font, fpx, tx as f32 + px(8.0), ty as f32 + h as f32 * 0.5 + fpx * 0.36, text, render::TEXT);
+        c.text(font, fpx, tx as f32 + px(8.0), ty as f32 + h as f32 * 0.5 + fpx * 0.36, text, theme().text);
     }
 }
 
@@ -521,6 +522,8 @@ mod tests {
     #[ignore]
     fn panels() {
         let dir = std::path::PathBuf::from(std::env::var("NEXSHOT_PANELS").expect("NEXSHOT_PANELS"));
+        // NEXSHOT_LIGHT=1 draws the light look.
+        crate::theme::set_light(std::env::var_os("NEXSHOT_LIGHT").is_some());
         let font = render::load_font();
         let icons = crate::settings::nex_icons();
         let k = 1.75;

@@ -27,6 +27,8 @@ pub enum Msg {
     SaveAs(Result<Option<std::path::PathBuf>, String>),
     /// Someone asked for the settings window.
     OpenSettings,
+    /// The desktop switched between dark and light.
+    ThemeChanged,
     /// A folder was chosen in the settings window.
     Folder(crate::settings::FolderKind, Option<std::path::PathBuf>),
     /// The hotkey was pressed while recording.
@@ -186,6 +188,7 @@ pub fn spawn(shared: Shared, tx: Sender<Msg>, start: Start) -> Result<()> {
     let (ready_tx, ready_rx) = std::sync::mpsc::channel::<Result<()>>();
     std::thread::Builder::new().name("dbus".into()).spawn(move || {
         zbus::block_on(async move {
+            let theme_tx = tx.clone();
             let setup = async {
                 let conn = Connection::session().await?;
                 let service = Service { conn: conn.clone(), shared, tx, awaited: Default::default() };
@@ -203,13 +206,17 @@ pub fn spawn(shared: Shared, tx: Sender<Msg>, start: Start) -> Result<()> {
                     return;
                 }
             };
-            if let Ok(iface) = conn.object_server().interface::<_, Service>(PATH).await {
-                match start {
-                    Start::Capture => iface.get().await.run_capture().await,
-                    Start::Settings => iface.get().await.settings().await,
-                    Start::Nothing => {}
+            let first = async {
+                if let Ok(iface) = conn.object_server().interface::<_, Service>(PATH).await {
+                    match start {
+                        Start::Capture => iface.get().await.run_capture().await,
+                        Start::Settings => iface.get().await.settings().await,
+                        Start::Nothing => {}
+                    }
                 }
-            }
+            };
+            // Side by side: a portal that is slow to start holds up no capture.
+            futures_util::join!(first, crate::theme::watch(&conn, theme_tx));
             std::future::pending::<()>().await;
         })
     })?;

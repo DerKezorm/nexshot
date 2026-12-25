@@ -82,6 +82,7 @@ use crate::record;
 use crate::recording::{self, Mode, RecButton, Status};
 use crate::stitch::{Step, Stitcher};
 use crate::render::{self, Canvas, Icon, RectI, Rgba};
+use crate::theme::{is_light, theme};
 use crate::nexapps::Target;
 use crate::settings::{self, FolderKind, SettingsWindow};
 use crate::shell::{Role, Shell};
@@ -936,6 +937,7 @@ impl App {
             }
             Msg::SaveAs(result) => self.save_as_done(result),
             Msg::OpenSettings => self.open_settings(),
+            Msg::ThemeChanged => self.theme_changed(),
             Msg::StopRecording => self.stop_recording(false),
             Msg::RecordingDone(result) => self.recording_done(result),
             Msg::ScrollProgress { rows, moved, lost, full } => {
@@ -1178,6 +1180,14 @@ impl App {
         }
     }
 
+    /// The desktop switched between dark and light: everything on screen anew.
+    fn theme_changed(&mut self) {
+        self.redraw_all();
+        self.redraw_settings();
+        self.draw_indicator();
+        self.draw_countdown();
+    }
+
     fn redraw_all(&mut self) {
         for i in 0..self.surfaces.len() {
             self.request_redraw(i);
@@ -1399,7 +1409,7 @@ impl App {
                 }
                 let lx = sel.x.clamp(0, (w - lw).max(0));
                 c.panel(RectI { x: lx, y: ly, w: lw, h: lh }, px(6.0), px(1.0));
-                c.text(font, fpx, lx as f32 + px(8.0), ly as f32 + lh as f32 * 0.5 + fpx * 0.36, &label, render::TEXT);
+                c.text(font, fpx, lx as f32 + px(8.0), ly as f32 + lh as f32 * 0.5 + fpx * 0.36, &label, theme().text);
 
                 if ocr_running {
                     pill(&mut c, font, px(15.0), scale, (sel.x + sel.w / 2, sel.y + sel.h / 2), tr(Text::Recognizing));
@@ -1425,9 +1435,9 @@ impl App {
                 let (item, r) = (*item, *r);
                 let active = item == Item::Tool(tool) || (item == Item::Fill && fill);
                 if active {
-                    c.fill_round_rect(r, px(7.0), Rgba(0x4c, 0x8d, 0xff, 0x55));
+                    c.fill_round_rect(r, px(7.0), theme().active);
                 } else if hover == Some(item) {
-                    c.fill_round_rect(r, px(7.0), render::PANEL_HOVER);
+                    c.fill_round_rect(r, px(7.0), theme().panel_hover);
                 }
                 if hover == Some(item) {
                     tooltip = match item {
@@ -1452,21 +1462,24 @@ impl App {
                     Item::Video | Item::Scroll => video_ok,
                     _ => true,
                 };
-                let ink = if enabled { render::TEXT } else { Rgba(0xf2, 0xf3, 0xf5, 0x55) };
+                let ink = if enabled { theme().text } else { theme().disabled };
                 let (cx, cy) = (r.x as f32 + r.w as f32 / 2.0, r.y as f32 + r.h as f32 / 2.0);
                 match item {
                     Item::Color(i) => {
                         if i == color {
-                            c.stroke_circle(cx, cy, px(10.5), px(2.0), render::WHITE);
+                            c.stroke_circle(cx, cy, px(10.5), px(2.0), theme().text);
                         }
                         c.fill_circle(cx, cy, px(7.5), COLORS[i]);
-                        if i == COLORS.len() - 1 {
+                        if i == COLORS.len() - 1 || lost_on_panel(COLORS[i]) {
                             c.stroke_circle(cx, cy, px(7.5), px(1.0), Rgba(0x80, 0x80, 0x80, 0xff));
                         }
                     }
                     Item::Size => {
                         let radius = [2.5, 4.0, 6.0][size];
                         c.fill_circle(cx, cy, px(radius), COLORS[color]);
+                        if lost_on_panel(COLORS[color]) {
+                            c.stroke_circle(cx, cy, px(radius), px(1.0), Rgba(0x80, 0x80, 0x80, 0xff));
+                        }
                     }
                     Item::SendTo(t) => {
                         if let Some(img) = self.nex_icons.get(&Some(t)) {
@@ -1505,7 +1518,7 @@ impl App {
                     Item::Field => {
                         let inset = px(3.0) as i32;
                         let field = RectI { x: r.x + inset, y: r.y + inset, w: r.w - 2 * inset, h: r.h - 2 * inset };
-                        c.fill_round_rect(field, px(6.0), Rgba(0x10, 0x12, 0x15, 0xff));
+                        c.fill_round_rect(field, px(6.0), theme().panel_field);
                         let Some(font) = font else { continue };
                         let Some((stage, typed)) = &sending else { continue };
                         let fpx = px(14.0);
@@ -1521,11 +1534,11 @@ impl App {
                         while !muted && render::text_width(font, fpx, &shown) > room && !shown.is_empty() {
                             shown.remove(0);
                         }
-                        let tint = if muted { Rgba(0xa3, 0xa7, 0xae, 0xff) } else { render::TEXT };
+                        let tint = if muted { theme().muted } else { theme().text };
                         c.text(font, fpx, x0, cy + fpx * 0.36, &shown, tint);
                         if caret {
                             let cxp = if muted { x0 } else { x0 + render::text_width(font, fpx, &shown) + px(1.0) };
-                            c.fill_rect_f(cxp, cy - px(9.0), px(1.6), px(18.0), render::TEXT);
+                            c.fill_rect_f(cxp, cy - px(9.0), px(1.6), px(18.0), theme().text);
                         }
                     }
                     _ => {
@@ -1558,7 +1571,7 @@ impl App {
                 }
                 let tx = (r.x + r.w / 2 - tw_i / 2).clamp(0, (w - tw_i).max(0));
                 c.panel(RectI { x: tx, y: ty, w: tw_i, h: th }, px(6.0), px(1.0));
-                c.text(font, fpx, tx as f32 + px(8.0), ty as f32 + th as f32 * 0.5 + fpx * 0.36, text, render::TEXT);
+                c.text(font, fpx, tx as f32 + px(8.0), ty as f32 + th as f32 * 0.5 + fpx * 0.36, text, theme().text);
             }
         }
 
@@ -2275,7 +2288,7 @@ impl App {
         c.outline(
             RectI { x: (edge / 2.0) as i32, y: (edge / 2.0) as i32, w: pin.w - edge as i32, h: pin.h - edge as i32 },
             edge,
-            render::PANEL_EDGE,
+            render::PIN_EDGE,
         );
         let surface = pin.layer.wl_surface();
         surface.damage_buffer(0, 0, bw, bh);
@@ -2447,7 +2460,7 @@ impl App {
             let label = cd.left.to_string();
             let fpx = 28.0 * k;
             let w = render::text_width(font, fpx, &label);
-            c.text(font, fpx, (side as f32 - w) / 2.0, side as f32 / 2.0 + fpx * 0.36, &label, render::TEXT);
+            c.text(font, fpx, (side as f32 - w) / 2.0, side as f32 / 2.0 + fpx * 0.36, &label, theme().text);
         }
         let surface = cd.layer.wl_surface();
         cd.viewport.set_destination(COUNTDOWN as i32, COUNTDOWN as i32);
@@ -3944,13 +3957,18 @@ fn draw_words(c: &mut Canvas, t: &TextSel, scale: f32) {
     }
 }
 
+/// White on the light toolbar: needs a rim to be seen.
+fn lost_on_panel(c: Rgba) -> bool {
+    c == render::WHITE && is_light()
+}
+
 /// A rounded label centred on `center`.
 fn pill(c: &mut Canvas, font: &FontVec, fpx: f32, scale: f32, center: (i32, i32), text: &str) {
     let tw = render::text_width(font, fpx, text);
     let (bw, bh) = ((tw + 32.0 * scale) as i32, (40.0 * scale) as i32);
     let r = RectI { x: center.0 - bw / 2, y: center.1 - bh / 2, w: bw, h: bh };
     c.panel(r, 10.0 * scale, scale);
-    c.text(font, fpx, r.x as f32 + 16.0 * scale, r.y as f32 + bh as f32 * 0.5 + fpx * 0.36, text, render::TEXT);
+    c.text(font, fpx, r.x as f32 + 16.0 * scale, r.y as f32 + bh as f32 * 0.5 + fpx * 0.36, text, theme().text);
 }
 
 impl CompositorHandler for App {

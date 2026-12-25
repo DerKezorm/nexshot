@@ -23,6 +23,7 @@ mod render;
 mod secrets;
 mod settings;
 mod stitch;
+mod theme;
 mod windows;
 
 use std::process::ExitCode;

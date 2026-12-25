@@ -6,6 +6,8 @@
 use ab_glyph::{Font, FontVec, PxScale, ScaleFont};
 use tiny_skia::{FillRule, Paint, PathBuilder, PixmapMut, Rect, Stroke, Transform};
 
+use crate::theme::theme;
+
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct RectI {
     pub x: i32,
@@ -37,11 +39,8 @@ impl RectI {
 pub struct Rgba(pub u8, pub u8, pub u8, pub u8);
 
 pub const ACCENT: Rgba = Rgba(0x4c, 0x8d, 0xff, 0xff);
-pub const PANEL: Rgba = Rgba(0x1e, 0x20, 0x24, 0xf2);
-/// The thin light edge around panels, so they stand out on dark screens too.
-pub const PANEL_EDGE: Rgba = Rgba(0xff, 0xff, 0xff, 0x38);
-pub const PANEL_HOVER: Rgba = Rgba(0x3a, 0x3e, 0x46, 0xff);
-pub const TEXT: Rgba = Rgba(0xf2, 0xf3, 0xf5, 0xff);
+/// The thin light edge around pinned captures.
+pub const PIN_EDGE: Rgba = Rgba(0xff, 0xff, 0xff, 0x38);
 pub const WHITE: Rgba = Rgba(0xff, 0xff, 0xff, 0xff);
 
 pub fn paint(c: Rgba) -> Paint<'static> {
@@ -72,13 +71,13 @@ impl<'a> Canvas<'a> {
         }
     }
 
-    /// A floating panel: dark, with a thin light edge `line` wide.
+    /// A floating panel with a thin edge `line` wide.
     pub fn panel(&mut self, r: RectI, radius: f32, line: f32) {
-        self.fill_round_rect(r, radius, PANEL);
+        self.fill_round_rect(r, radius, theme().panel);
         let h = line / 2.0;
         if let Some(path) = round_rect(r.x as f32 + h, r.y as f32 + h, r.w as f32 - line, r.h as f32 - line, radius - h) {
             let stroke = Stroke { width: line, ..Stroke::default() };
-            self.pixmap().stroke_path(&path, &paint(PANEL_EDGE), &stroke, Transform::identity(), None);
+            self.pixmap().stroke_path(&path, &paint(theme().panel_edge), &stroke, Transform::identity(), None);
         }
     }
 
