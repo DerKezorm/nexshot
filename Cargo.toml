@@ -1,6 +1,6 @@
 [package]
 name = "nexshot"
-version = "0.1.1"
+version = "0.2.0"
 edition = "2024"
 description = "Fast region screenshots and recordings for Linux (Wayland): select, annotate, copy, save, record"
 license = "GPL-3.0-or-later"
