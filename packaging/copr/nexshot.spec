@@ -5,7 +5,7 @@
 %global debug_package %{nil}
 
 Name:           nexshot
-Version:        0.2.0
+Version:        0.3.0
 Release:        1%{?dist}
 Summary:        Region screenshots and recordings for Wayland
 License:        GPL-3.0-or-later
@@ -72,6 +72,9 @@ cargo test --release --locked -- --skip every_shape_draws_quickly
 %doc %{_datadir}/doc/nexshot/README.md
 
 %changelog
+* Sat Dec 26 2026 DerKezorm - 0.3.0-1
+- nextrans: pick one of the drawers that are there from a list, or name a new one
+
 * Fri Dec 25 2026 DerKezorm - 0.2.0-1
 - Light appearance: nexshot follows the light or dark colour scheme of the desktop
 

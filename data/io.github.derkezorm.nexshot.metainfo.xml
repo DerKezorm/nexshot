@@ -40,19 +40,27 @@
   <screenshots>
     <screenshot type="default">
       <caption>Marking up a capture</caption>
-      <image>https://raw.githubusercontent.com/DerKezorm/nexshot/v0.2.0/docs/annotate.png</image>
+      <image>https://raw.githubusercontent.com/DerKezorm/nexshot/v0.3.0/docs/annotate.png</image>
     </screenshot>
     <screenshot>
       <caption>Copying the text in a capture</caption>
-      <image>https://raw.githubusercontent.com/DerKezorm/nexshot/v0.2.0/docs/text.png</image>
+      <image>https://raw.githubusercontent.com/DerKezorm/nexshot/v0.3.0/docs/text.png</image>
     </screenshot>
     <screenshot>
       <caption>The settings</caption>
-      <image>https://raw.githubusercontent.com/DerKezorm/nexshot/v0.2.0/docs/settings.png</image>
+      <image>https://raw.githubusercontent.com/DerKezorm/nexshot/v0.3.0/docs/settings.png</image>
     </screenshot>
   </screenshots>
   <content_rating type="oars-1.1"/>
   <releases>
+    <release version="0.3.0" date="2026-12-26">
+      <description>
+        <p>
+          Sending to nextrans offers a list of the drawers that are there,
+          shared ones too; before, every capture made a new drawer.
+        </p>
+      </description>
+    </release>
     <release version="0.2.0" date="2026-12-25">
       <description>
         <p>

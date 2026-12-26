@@ -1,6 +1,6 @@
 # Maintainer: DerKezorm
 pkgname=nexshot
-pkgver=0.2.0
+pkgver=0.3.0
 pkgrel=1
 pkgdesc="Region screenshots and recordings for Wayland"
 arch=('x86_64')
