@@ -83,6 +83,7 @@ use crate::recording::{self, Mode, RecButton, Status};
 use crate::stitch::{Step, Stitcher};
 use crate::render::{self, Canvas, Icon, RectI, Rgba};
 use crate::theme::{is_light, theme};
+use crate::drawers::{self, Picker, Place};
 use crate::nexapps::Target;
 use crate::settings::{self, FolderKind, SettingsWindow};
 use crate::shell::{Role, Shell};
@@ -128,16 +129,29 @@ enum Item {
     /// A button of its own for each connected app.
     SendTo(Target),
     Field,
+    /// A row of the list of nextrans drawers at the field.
+    Drawer(usize),
     SendNow,
 }
 
 /// A capture on its way to a nex app.
 struct Sending {
     stage: Stage,
-    /// What was typed: the title, or the drawer's name.
+    /// What was typed: the title, or what to look for among the drawers.
     text: String,
     /// The apps to pick from.
     apps: Vec<Target>,
+    /// The drawers to choose from, for nextrans.
+    picker: Option<Picker>,
+}
+
+impl Sending {
+    /// The text changed; the list of drawers follows.
+    fn typed(&mut self) {
+        if let Some(p) = &mut self.picker {
+            p.typed(&self.text);
+        }
+    }
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -192,7 +206,7 @@ impl Item {
             Item::SelectAll => Icon::SelectAll,
             Item::CopyText => Icon::Copy,
             Item::Send | Item::SendNow => Icon::Send,
-            Item::Color(_) | Item::Size | Item::App(_) | Item::SendTo(_) | Item::Field => return None,
+            Item::Color(_) | Item::Size | Item::App(_) | Item::SendTo(_) | Item::Field | Item::Drawer(_) => return None,
         })
     }
 
@@ -243,7 +257,7 @@ impl Item {
             Item::Color(_) | Item::Copy | Item::Save | Item::SaveAs | Item::CopyText | Item::FullScreen | Item::Delay | Item::Qr => {
                 return None;
             }
-            Item::App(_) | Item::SendTo(_) | Item::Field | Item::SendNow => return None,
+            Item::App(_) | Item::SendTo(_) | Item::Field | Item::Drawer(_) | Item::SendNow => return None,
         })
     }
 }
@@ -307,6 +321,8 @@ fn normal_rows(send: Vec<Target>) -> Vec<Vec<Option<Item>>> {
 struct BarLayout {
     panel: RectI,
     items: Vec<(Item, RectI)>,
+    /// The drawers at the field while sending to nextrans.
+    list: Option<drawers::List>,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -426,8 +442,8 @@ struct Indicator {
     drawn_once: bool,
     hover: Option<RecButton>,
     mode: Mode,
-    /// Where the panel takes clicks; it changes size while sending.
-    input_rect: Option<RectI>,
+    /// Where the panel and its list take clicks; both change while sending.
+    input_rects: Option<(RectI, Option<RectI>)>,
 }
 
 impl Indicator {
@@ -503,6 +519,20 @@ struct RecSend {
     stage: RecStage,
     /// The written video, once it is.
     file: Option<PathBuf>,
+    /// The drawers to choose from, for nextrans, and the one Enter took.
+    picker: Option<Picker>,
+    place: Option<Place>,
+}
+
+impl RecSend {
+    fn view(&self) -> recording::SendView<'_> {
+        recording::SendView {
+            target: self.target,
+            text: &self.text,
+            busy: self.stage != RecStage::Typing,
+            picker: self.picker.as_ref(),
+        }
+    }
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -968,6 +998,10 @@ impl App {
                     w.set_keys(self.keys.keys().copied().collect());
                 }
                 self.redraw_settings();
+                // The field may have opened before its key was there.
+                if self.send.as_ref().is_some_and(|s| s.picker.is_some()) {
+                    self.fetch_drawers();
+                }
             }
             Msg::NexappChecked(target, url, key, result) => {
                 if result.is_ok() {
@@ -986,6 +1020,7 @@ impl App {
                     self.settings_action(action);
                 }
             }
+            Msg::Drawers(result) => self.drawers_loaded(result),
             Msg::Sent(target, result) => {
                 let from_panel = self
                     .rec
@@ -1263,7 +1298,7 @@ impl App {
                 items.push((*item, RectI { x: bx, y: y + pad, w, h: btn }));
                 bx += w + gap;
             }
-            return Some((idx, BarLayout { panel: RectI { x, y, w: panel_w, h: panel_h }, items }));
+            return Some((idx, BarLayout { panel: RectI { x, y, w: panel_w, h: panel_h }, items, list: None }));
         };
         let mut y = sel.y + sel.h + margin;
         if y + panel_h > oh {
@@ -1288,7 +1323,15 @@ impl App {
                 }
             }
         }
-        Some((idx, BarLayout { panel: RectI { x, y, w: panel_w, h: panel_h }, items }))
+        let panel = RectI { x, y, w: panel_w, h: panel_h };
+        let field = items.iter().find(|(i, _)| *i == Item::Field).map(|(_, r)| *r);
+        let list = match (&self.send, field) {
+            (Some(Sending { stage: Stage::Field(_), text, picker: Some(p), .. }), Some(field)) => {
+                Some(p.layout(text, field, panel, None, (ow, oh), s.scale() as f32))
+            }
+            _ => None,
+        };
+        Some((idx, BarLayout { panel, items, list }))
     }
 
     fn bar_mode(&self) -> BarMode<'_> {
@@ -1321,11 +1364,16 @@ impl App {
         if bidx != idx {
             return None;
         }
+        if let Some(n) = bar.list.as_ref().and_then(|l| l.hit(p)) {
+            return Some(Item::Drawer(n));
+        }
         bar.items.into_iter().find(|(_, r)| r.contains(p.0, p.1)).map(|(i, _)| i)
     }
 
     fn over_bar_panel(&self, idx: usize, p: (i32, i32)) -> bool {
-        self.bar_visible() && self.bar_layout().is_some_and(|(i, bar)| i == idx && bar.panel.contains(p.0, p.1))
+        self.bar_visible() && self.bar_layout().is_some_and(|(i, bar)| {
+            i == idx && (bar.panel.contains(p.0, p.1) || bar.list.is_some_and(|l| l.rect.contains(p.0, p.1)))
+        })
     }
 
     fn draw(&mut self, idx: usize) {
@@ -1342,6 +1390,7 @@ impl App {
         let video_ok = true;
         let has_marked = self.text.as_ref().is_some_and(|t| t.range().is_some());
         let sending = self.send.as_ref().map(|s| (s.stage, s.text.clone()));
+        let can_send = self.send.as_ref().is_some_and(|s| s.picker.as_ref().is_none_or(|p| p.place(&s.text).is_some()));
         let (tool, color, size, fill) = (self.tool, self.color, self.size, self.fill);
         let editing = self.editing;
         let ocr_running = self.ocr_running;
@@ -1455,7 +1504,8 @@ impl App {
                 }
                 let busy = matches!(sending, Some((Stage::Busy(_), _)));
                 let enabled = match item {
-                    Item::SendNow | Item::Back => !busy,
+                    Item::SendNow => !busy && can_send,
+                    Item::Back => !busy,
                     Item::Undo => can_undo,
                     Item::Redo => can_redo,
                     Item::Ocr => ocr_ok,
@@ -1535,7 +1585,9 @@ impl App {
                             shown.remove(0);
                         }
                         let tint = if muted { theme().muted } else { theme().text };
-                        c.text(font, fpx, x0, cy + fpx * 0.36, &shown, tint);
+                        // An empty field's hint starts just after the caret.
+                        let tx = if muted && caret { x0 + px(5.0) } else { x0 };
+                        c.text(font, fpx, tx, cy + fpx * 0.36, &shown, tint);
                         if caret {
                             let cxp = if muted { x0 } else { x0 + render::text_width(font, fpx, &shown) + px(1.0) };
                             c.fill_rect_f(cxp, cy - px(9.0), px(1.6), px(18.0), theme().text);
@@ -1559,6 +1611,13 @@ impl App {
                         }
                     }
                 }
+            }
+            if let (Some(list), Some(Sending { text, picker: Some(p), .. })) = (&bar.list, &self.send) {
+                let row = match hover {
+                    Some(Item::Drawer(n)) => Some(n),
+                    _ => None,
+                };
+                p.draw(&mut c, list, text, row, scale, font);
             }
             if let (Some((tip, r)), Some(font)) = (tooltip, font) {
                 let text = tip.as_str();
@@ -1713,26 +1772,34 @@ impl App {
             Item::CopyText => self.copy_text().map(|_| true),
             Item::Send => {
                 let apps = self.send_targets();
-                let stage = match apps.as_slice() {
+                let one = match apps.as_slice() {
                     [] => return,
-                    [one] => Stage::Field(*one),
-                    _ => Stage::Pick,
+                    [one] => Some(*one),
+                    _ => None,
                 };
-                self.send = Some(Sending { stage, text: String::new(), apps });
+                self.send = Some(Sending { stage: Stage::Pick, text: String::new(), apps, picker: None });
+                if let Some(t) = one {
+                    self.open_field(t);
+                }
                 Ok(false)
             }
             Item::App(t) => {
-                if let Some(s) = &mut self.send {
-                    s.stage = Stage::Field(t);
-                }
+                self.open_field(t);
                 Ok(false)
             }
             Item::SendTo(t) => {
                 // Back from the field leaves sending, there is nothing to pick.
-                self.send = Some(Sending { stage: Stage::Field(t), text: String::new(), apps: vec![t] });
+                self.send = Some(Sending { stage: Stage::Pick, text: String::new(), apps: vec![t], picker: None });
+                self.open_field(t);
                 Ok(false)
             }
             Item::Field => Ok(false),
+            Item::Drawer(n) => {
+                if let Some(p) = self.send.as_mut().and_then(|s| s.picker.as_mut()) {
+                    p.choose(n);
+                }
+                Ok(false)
+            }
             Item::SendNow => self.start_send().map(|_| false),
         };
         match result {
@@ -1743,6 +1810,39 @@ impl App {
                 crate::notify(tr(Text::ActionFailed), &format!("{e:#}"));
                 self.close();
             }
+        }
+    }
+
+    /// Asks for the title; for nextrans also which drawer, from a fresh list.
+    fn open_field(&mut self, target: Target) {
+        let Some(s) = &mut self.send else { return };
+        s.stage = Stage::Field(target);
+        s.picker = (target == Target::Trans).then(Picker::new);
+        if s.picker.is_some() {
+            self.fetch_drawers();
+        }
+    }
+
+    /// Fetches the drawers of nextrans on the side; `Msg::Drawers` brings them.
+    fn fetch_drawers(&self) {
+        let (Some(tx), Some(key)) = (self.tx.clone(), self.keys.get(&Target::Trans).cloned()) else { return };
+        let url = self.config.nexapps.url(Target::Trans).to_string();
+        std::thread::spawn(move || {
+            let _ = tx.send(Msg::Drawers(crate::nexapps::drawers(&url, &key).map_err(|p| p.text(Target::Trans))));
+        });
+    }
+
+    fn drawers_loaded(&mut self, result: std::result::Result<Vec<crate::nexapps::Drawer>, String>) {
+        if let Err(e) = &result {
+            log::error!("the drawers of nextrans: {e}");
+        }
+        if let Some(RecSend { picker: Some(p), text, .. }) = self.rec.as_mut().and_then(|r| r.send.as_mut()) {
+            p.loaded(result, text);
+            self.draw_indicator();
+        } else if let Some(Sending { picker: Some(p), text, .. }) = &mut self.send {
+            p.loaded(result, text);
+            self.changed = true;
+            self.after_input(None);
         }
     }
 
@@ -1761,6 +1861,11 @@ impl App {
         let Some(s) = &self.send else { return Ok(()) };
         let Stage::Field(target) = s.stage else { return Ok(()) };
         let label = s.text.clone();
+        let place = s.picker.as_ref().and_then(|p| p.place(&label));
+        if s.picker.is_some() && place.is_none() {
+            // No drawer chosen or named yet.
+            return Ok(());
+        }
         let key = self.keys.get(&target).cloned().ok_or_else(|| anyhow!("no key for {}", target.id()))?;
         let url = self.config.nexapps.url(target).to_string();
         let days = self.config.nexapps.nextrans_days;
@@ -1773,7 +1878,7 @@ impl App {
         std::thread::spawn(move || {
             let result = capture::encode_png(&px, w, h).map_err(|e| format!("{e:#}")).and_then(|png| {
                 let file = crate::nexapps::Payload { bytes: png, name, mime: "image/png" };
-                crate::nexapps::send(target, &url, &key, &file, &label, days).map_err(|p| p.text(target))
+                crate::nexapps::send(target, &url, &key, &file, &label, place.as_ref(), days).map_err(|p| p.text(target))
             });
             let _ = tx.send(Msg::Sent(target, result));
         });
@@ -1798,6 +1903,10 @@ impl App {
                 if waiting {
                     if let Some(s) = &mut self.send {
                         s.stage = Stage::Field(target);
+                        if s.picker.is_some() {
+                            // The drawer may be gone.
+                            self.fetch_drawers();
+                        }
                     }
                     self.changed = true;
                     self.after_input(None);
@@ -1815,8 +1924,11 @@ impl App {
                 let days = self.config.nexapps.nextrans_days.to_string();
                 crate::notify(&tr(Text::SentTrans).replace("{}", &days), if copied { link } else { "" });
             }
+            (Target::Trans, None) => {
+                crate::notify("nexshot", &tr(Text::SentDrawer).replace("{}", sent.drawer.as_deref().unwrap_or_default()));
+            }
             (Target::Notes, _) => crate::notify("nexshot", tr(Text::SentNotes)),
-            _ => crate::notify("nexshot", tr(Text::SentPaper)),
+            (Target::Paper, _) => crate::notify("nexshot", tr(Text::SentPaper)),
         }
     }
 
@@ -2619,7 +2731,7 @@ impl App {
             drawn_once: false,
             hover: None,
             mode,
-            input_rect: None,
+            input_rects: None,
         })
     }
 
@@ -2803,11 +2915,7 @@ impl App {
             Mode::Video => Status::Clock(rec.started.map(|t| t.elapsed())),
             Mode::Scroll => Status::Scroll { rows: rec.scroll.0, moved: rec.scroll.1, lost: rec.scroll.2 },
         };
-        let send_view = rec.send.as_ref().map(|s| recording::SendView {
-            target: s.target,
-            text: &s.text,
-            busy: s.stage != RecStage::Typing,
-        });
+        let send_view = rec.send.as_ref().map(RecSend::view);
         let busy = rec.busy || send_view.as_ref().is_some_and(|v| v.busy);
         let apps = &rec.apps;
         let Some(ind) = &mut rec.indicator else { return };
@@ -2823,7 +2931,7 @@ impl App {
         // A window holds just the panel; the frame cannot be shown there.
         let window = ind.layer.is_window();
         let (panel, region, (w, h)) = if window {
-            let r = panel.rect;
+            let r = panel.bounds();
             let off_canvas = RectI { x: -1000, y: -1000, w: 1, h: 1 };
             (panel.moved((-r.x, -r.y)), off_canvas, (r.w, r.h))
         } else {
@@ -2846,23 +2954,25 @@ impl App {
         let mut c = Canvas { data, width: w, height: h };
         recording::draw(&mut c, ind.mode, region, &panel, scale, font, &status, ind.hover, busy, send_view.as_ref(), ready, &self.nex_icons);
         let surface = ind.layer.wl_surface();
+        let input_rects = Some((panel.rect, panel.list.as_ref().map(|l| l.rect)));
         if window {
             surface.damage_buffer(0, 0, w, h);
-        } else if ind.drawn_once {
+        } else if ind.drawn_once && panel.list.is_none() && ind.input_rects == input_rects {
             let d = recording::panel_damage(&panel, scale, ind.size);
             surface.damage_buffer(d.x, d.y, d.w, d.h);
         } else {
             surface.damage_buffer(0, 0, w, h);
             ind.drawn_once = true;
         }
-        if !window && ind.input_rect != Some(panel.rect) {
+        if !window && ind.input_rects != input_rects {
             if let Ok(input) = Region::new(&self.compositor) {
-                let r = panel.rect;
-                let (x0, y0) = ((r.x as f32 / scale).floor() as i32, (r.y as f32 / scale).floor() as i32);
-                let (x1, y1) = (((r.x + r.w) as f32 / scale).ceil() as i32, ((r.y + r.h) as f32 / scale).ceil() as i32);
-                input.add(x0, y0, x1 - x0, y1 - y0);
+                for r in [Some(panel.rect), panel.list.as_ref().map(|l| l.rect)].into_iter().flatten() {
+                    let (x0, y0) = ((r.x as f32 / scale).floor() as i32, (r.y as f32 / scale).floor() as i32);
+                    let (x1, y1) = (((r.x + r.w) as f32 / scale).ceil() as i32, ((r.y + r.h) as f32 / scale).ceil() as i32);
+                    input.add(x0, y0, x1 - x0, y1 - y0);
+                }
                 surface.set_input_region(Some(input.wl_region()));
-                ind.input_rect = Some(panel.rect);
+                ind.input_rects = input_rects;
             }
         }
         surface.frame(&qh, FrameCallbackData(surface.clone()));
@@ -2878,11 +2988,7 @@ impl App {
     fn indicator_pointer(&mut self, event: &PointerEvent) {
         let font = self.font.as_ref();
         let Some(rec) = self.rec.as_mut() else { return };
-        let send_view = rec.send.as_ref().map(|s| recording::SendView {
-            target: s.target,
-            text: &s.text,
-            busy: s.stage != RecStage::Typing,
-        });
+        let send_view = rec.send.as_ref().map(RecSend::view);
         let Some(ind) = rec.indicator.as_mut() else { return };
         let k = ind.scale();
         let mut p = ((event.position.0 as f32 * k).round() as i32, (event.position.1 as f32 * k).round() as i32);
@@ -2890,10 +2996,12 @@ impl App {
         let panel = recording::panel_layout(ind.mode, ind.size, ind.region, k, font, &rec.apps, send_view.as_ref(), ready);
         if ind.layer.is_window() {
             // The window shows the panel at its top left corner.
-            p = (p.0 + panel.rect.x, p.1 + panel.rect.y);
+            let r = panel.bounds();
+            p = (p.0 + r.x, p.1 + r.y);
         }
         let mut hit = panel.hit(p);
         let mut pressed = None;
+        let mut wheel = 0.0;
         match event.kind {
             PointerEventKind::Enter { serial } => {
                 self.enter_serial = serial;
@@ -2913,6 +3021,7 @@ impl App {
                     }
                 }
             }
+            PointerEventKind::Axis { vertical, .. } => wheel = vertical.absolute,
             _ => {}
         }
         let changed = ind.hover != hit;
@@ -2926,9 +3035,42 @@ impl App {
             Some(RecButton::App(t)) => self.rec_send_start(t),
             Some(RecButton::SendNow) => self.rec_send_now(),
             Some(RecButton::Back) => self.rec_send_back(),
+            Some(RecButton::Drawer(n)) => {
+                if let Some(p) = self.rec.as_mut().and_then(|r| r.send.as_mut()).and_then(|s| s.picker.as_mut()) {
+                    p.choose(n);
+                }
+                self.draw_indicator();
+            }
+            None if wheel != 0.0 => {
+                self.drawer_wheel(wheel);
+            }
             Some(RecButton::Field) | None if changed => self.draw_indicator(),
             Some(RecButton::Field) | None => {}
         }
+    }
+
+    /// The mouse wheel goes through the list of drawers, where one is open.
+    /// Says whether it did.
+    fn drawer_wheel(&mut self, by: f64) -> bool {
+        let on_panel = self.rec.as_ref().is_some_and(|r| r.send.is_some());
+        let (picker, text) = if on_panel {
+            match self.rec.as_mut().and_then(|r| r.send.as_mut()) {
+                Some(RecSend { picker: Some(p), text, stage: RecStage::Typing, .. }) => (p, text),
+                _ => return false,
+            }
+        } else {
+            match &mut self.send {
+                Some(Sending { picker: Some(p), text, stage: Stage::Field(_), .. }) => (p, text),
+                _ => return false,
+            }
+        };
+        self.wheel += by;
+        if self.wheel.abs() >= 10.0 {
+            picker.step(self.wheel > 0.0, text);
+            self.wheel = 0.0;
+            if on_panel { self.draw_indicator() } else { self.changed = true }
+        }
+        true
     }
 
     /// Ends the recording; the file is reported when it is written. The frame
@@ -3156,12 +3298,17 @@ impl App {
                 handle.remove(t);
             }
         }
-        rec.send = Some(RecSend { target, text: String::new(), stage: RecStage::Typing, file: None });
+        let picker = (target == Target::Trans).then(Picker::new);
+        let fetch = picker.is_some();
+        rec.send = Some(RecSend { target, text: String::new(), stage: RecStage::Typing, file: None, picker, place: None });
         // Typing needs the keyboard.
         if let Some(ind) = &mut rec.indicator {
             ind.hover = None;
             ind.layer.set_keyboard_interactivity(KeyboardInteractivity::Exclusive);
             ind.layer.commit();
+        }
+        if fetch {
+            self.fetch_drawers();
         }
         self.draw_indicator();
     }
@@ -3171,6 +3318,11 @@ impl App {
         let Some(rec) = &mut self.rec else { return };
         let Some(send) = &mut rec.send else { return };
         if send.stage != RecStage::Typing {
+            return;
+        }
+        // The choice holds from here on, also while a video is still written.
+        send.place = send.picker.as_ref().and_then(|p| p.place(&send.text));
+        if send.picker.is_some() && send.place.is_none() {
             return;
         }
         match rec.mode {
@@ -3242,6 +3394,7 @@ impl App {
         let target = send.target;
         let Some(key) = self.keys.get(&target).cloned() else { return };
         let label = send.text.clone();
+        let place = send.place.clone();
         send.stage = RecStage::Busy;
         let url = self.config.nexapps.url(target).to_string();
         let days = self.config.nexapps.nextrans_days;
@@ -3249,7 +3402,7 @@ impl App {
         std::thread::spawn(move || {
             let result = bytes().and_then(|bytes| {
                 let file = crate::nexapps::Payload { bytes, name, mime };
-                crate::nexapps::send(target, &url, &key, &file, &label, days).map_err(|p| p.text(target))
+                crate::nexapps::send(target, &url, &key, &file, &label, place.as_ref(), days).map_err(|p| p.text(target))
             });
             let _ = tx.send(Msg::Sent(target, result));
         });
@@ -3271,6 +3424,10 @@ impl App {
                     rec.busy = false;
                     if let Some(send) = &mut rec.send {
                         send.stage = RecStage::Typing;
+                        if send.picker.is_some() {
+                            // The drawer may be gone.
+                            self.fetch_drawers();
+                        }
                     }
                 }
                 self.draw_indicator();
@@ -3296,6 +3453,12 @@ impl App {
         match event.keysym {
             Keysym::Escape => return self.rec_send_back(),
             Keysym::Return | Keysym::KP_Enter => return self.rec_send_now(),
+            k @ (Keysym::Up | Keysym::Down) => {
+                if let Some(p) = &mut send.picker {
+                    p.step(k == Keysym::Down, &send.text);
+                }
+                return self.draw_indicator();
+            }
             Keysym::BackSpace if ctrl => {
                 let kept = send.text.trim_end().rfind(' ').map(|i| i + 1).unwrap_or(0);
                 send.text.truncate(kept);
@@ -3308,6 +3471,9 @@ impl App {
                 Some(typed) => send.text.extend(typed.chars().filter(|c| !c.is_control())),
                 None => return,
             },
+        }
+        if let Some(p) = &mut send.picker {
+            p.typed(&send.text);
         }
         self.draw_indicator();
     }
@@ -3746,21 +3912,29 @@ impl App {
                         _ => return,
                     };
                     if let Some(t) = s.apps.get(n).copied() {
-                        s.stage = Stage::Field(t);
+                        self.open_field(t);
                     }
                 }
                 (Stage::Field(_), Keysym::Return | Keysym::KP_Enter) => self.act(Item::SendNow),
+                (Stage::Field(_), k @ (Keysym::Up | Keysym::Down)) => {
+                    if let Some(p) = &mut s.picker {
+                        p.step(k == Keysym::Down, &s.text);
+                    }
+                }
                 (Stage::Field(_), Keysym::BackSpace) if ctrl => {
                     let kept = s.text.trim_end().rfind(' ').map(|i| i + 1).unwrap_or(0);
                     s.text.truncate(kept);
+                    s.typed();
                 }
                 (Stage::Field(_), Keysym::BackSpace) => {
                     s.text.pop();
+                    s.typed();
                 }
                 (Stage::Field(_), _) if ctrl => {}
                 (Stage::Field(_), _) => {
                     if let Some(typed) = &event.utf8 {
                         s.text.extend(typed.chars().filter(|c| !c.is_control()));
+                        s.typed();
                     }
                 }
             }
@@ -4134,7 +4308,8 @@ impl App {
                     self.shapes.truncate(1);
                     self.hover = None;
                     let apps = self.send_targets();
-                    self.send = Some(Sending { stage: Stage::Field(t), text: title.to_string(), apps });
+                    self.send = Some(Sending { stage: Stage::Pick, text: title.to_string(), apps, picker: None });
+                    self.open_field(t);
                     self.draw(idx);
                     if let Some(handle) = &self.loop_handle {
                         let _ = handle.insert_source(Timer::from_duration(Duration::from_millis(2500)), |_, _, app| {
@@ -4302,7 +4477,7 @@ impl PointerHandler for App {
                 }
                 PointerEventKind::Axis { vertical, .. } => {
                     // The wheel changes the size while drawing tools are active.
-                    if self.tool.draws() && self.selection.is_some() {
+                    if !self.drawer_wheel(vertical.absolute) && self.tool.draws() && self.selection.is_some() {
                         self.wheel += vertical.absolute;
                         if self.wheel.abs() >= 10.0 {
                             let up = self.wheel < 0.0;

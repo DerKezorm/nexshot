@@ -199,6 +199,8 @@ ProblemTooLarge = "Die Datei ist zu groß für die App."
 ProblemFull = "Der Speicher in der App ist voll."
 # nextrans gives no guest links (switched off, or no https address).
 ProblemNoGuestLinks = "nextrans gibt keine Gast-Links heraus (ausgeschaltet oder keine https-Adresse)."
+# This drawer is no longer there.
+ProblemDrawerGone = "Diese Schublade gibt es nicht mehr."
 # Too many files in a short time; try again later.
 ProblemTooMany = "Zu viele Dateien in kurzer Zeit, später noch einmal."
 # Error: {}
@@ -211,14 +213,22 @@ SendTip = "An eine nex-App senden (Strg+E)"
 FieldNotes = "Titel der Notiz"
 # Title (empty: nexpaper suggests one)
 FieldPaper = "Titel (leer: nexpaper schlägt einen vor)"
-# Name of the drawer
-FieldTrans = "Name der Schublade"
+# Find or name a drawer
+FieldTrans = "Schublade suchen oder anlegen"
+# Fetching the drawers…
+DrawersLoading = "Schubladen werden geholt…"
+# No drawer yet: type a name for one
+DrawersNone = "Noch keine Schublade: Namen eintippen"
+# New drawer “{}”
+DrawerNew = "Neue Schublade „{}“"
 # Sending…
 Sending = "Wird gesendet…"
 # Saved in nexnotes
 SentNotes = "In nexnotes gespeichert"
 # Sent to nexpaper
 SentPaper = "An nexpaper geschickt"
+# Put into the drawer “{}”
+SentDrawer = "In die Schublade „{}“ gelegt"
 # Link copied, runs out in {} days
 SentTrans = "Link kopiert, läuft in {} Tagen ab"
 # Sending to {} failed

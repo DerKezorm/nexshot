@@ -7,6 +7,8 @@ use std::time::Duration;
 
 use serde_json::{Value, json};
 
+use crate::drawers::Place;
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum Target {
     Notes,
@@ -43,6 +45,15 @@ pub struct Payload {
     pub mime: &'static str,
 }
 
+/// A nextrans drawer the key's account may put files into.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Drawer {
+    pub id: i64,
+    pub name: String,
+    /// Whose it is, for one shared with the account.
+    pub owner: Option<String>,
+}
+
 /// Why something did not work, in words people can act on (see `i18n`).
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Problem {
@@ -58,6 +69,8 @@ pub enum Problem {
     Full,
     /// The app gives no links for guests (switched off, or no https address).
     NoGuestLinks,
+    /// The drawer was deleted or ran out in the meantime.
+    DrawerGone,
     /// Too many files in a short time (nexpaper: 50 an hour per key).
     TooMany,
     Other(String),
@@ -77,6 +90,7 @@ impl Problem {
             Problem::TooLarge => tr(Text::ProblemTooLarge).into(),
             Problem::Full => tr(Text::ProblemFull).into(),
             Problem::NoGuestLinks => tr(Text::ProblemNoGuestLinks).into(),
+            Problem::DrawerGone => tr(Text::ProblemDrawerGone).into(),
             Problem::TooMany => tr(Text::ProblemTooMany).into(),
             Problem::Other(e) => with(Text::ProblemOther, e),
         }
@@ -146,6 +160,7 @@ fn ok(a: Answer) -> Result<Answer, Problem> {
         429 => Err(Problem::TooMany),
         403 if c == "invalid_token" || c == "token_invalid" || c == "key_invalid" => Err(Problem::BadKey),
         403 => Err(Problem::NotAllowed(c)),
+        404 if c == "drawer_gone" => Err(Problem::DrawerGone),
         404 if c.is_empty() => Err(Problem::NotTheApp),
         413 => Err(Problem::TooLarge),
         507 => Err(Problem::Full),
@@ -187,11 +202,43 @@ fn bearer(key: &str) -> String {
 pub struct Sent {
     /// A link to hand on (nextrans's guest link).
     pub link: Option<String>,
+    /// The nextrans drawer that got the file, if there is no link to it.
+    pub drawer: Option<String>,
 }
 
-/// Sends `file` to the app. `label` is what the person typed (a title, a
-/// drawer's name), `days` how long a nextrans drawer stays.
-pub fn send(target: Target, url: &str, key: &str, file: &Payload, label: &str, days: u32) -> Result<Sent, Problem> {
+/// The drawers the account may put files into: its own, then those shared
+/// with it for editing, each in the order of the app's sidebar.
+pub fn drawers(url: &str, key: &str) -> Result<Vec<Drawer>, Problem> {
+    let url = normalize_url(url);
+    let a = ok(answer(
+        agent().get(format!("{url}/api/drawers")).header("Authorization", bearer(key))
+            .config().timeout_global(Some(Duration::from_secs(20))).build().call(),
+    )?)?;
+    writable(&a.json).ok_or(Problem::NotTheApp)
+}
+
+/// The drawers of nextrans's list that take files; None if it is no such list.
+fn writable(list: &Value) -> Option<Vec<Drawer>> {
+    let own = list["own"].as_array()?.iter().map(|d| (d, false));
+    let shared = list["shared"].as_array()?.iter().filter(|d| d["level"] == "edit").map(|d| (d, true));
+    let drawer = |(d, shared): (&Value, bool)| {
+        let owner = d["owner"]["name"].as_str().filter(|_| shared).map(str::to_string);
+        Some(Drawer { id: d["id"].as_i64()?, name: d["name"].as_str()?.to_string(), owner })
+    };
+    Some(own.chain(shared).filter_map(drawer).collect())
+}
+
+/// Sends `file` to the app. `label` is the title the person typed; nextrans
+/// takes a `place` instead, and `days` is how long a new drawer stays.
+pub fn send(
+    target: Target,
+    url: &str,
+    key: &str,
+    file: &Payload,
+    label: &str,
+    place: Option<&Place>,
+    days: u32,
+) -> Result<Sent, Problem> {
     let url = normalize_url(url);
     let agent = agent();
     let auth = bearer(key);
@@ -221,7 +268,16 @@ pub fn send(target: Target, url: &str, key: &str, file: &Payload, label: &str, d
             Ok(Sent::default())
         }
         Target::Trans => {
-            let name = if label.is_empty() { file.name.rsplit_once('.').map_or(&*file.name, |(s, _)| s) } else { label };
+            let name = match place {
+                // The drawer keeps the guest link it has, or has none: sending
+                // must not open everything in it to guests.
+                Some(Place::Existing(d)) => {
+                    tus_upload(&agent, &url, &auth, d.id, file)?;
+                    return Ok(Sent { link: None, drawer: Some(d.name.clone()) });
+                }
+                Some(Place::New(name)) => name,
+                None => return Err(Problem::Other("no drawer".into())),
+            };
             let until = chrono::Utc::now() + chrono::Duration::days(days.clamp(1, 365) as i64);
             let drawer = ok(answer(
                 agent.post(format!("{url}/api/drawers")).header("Authorization", &auth)
@@ -236,7 +292,8 @@ pub fn send(target: Target, url: &str, key: &str, file: &Payload, label: &str, d
             if shown.is_none() && link.json["allowed"] == false {
                 return Err(Problem::NoGuestLinks);
             }
-            Ok(Sent { link: shown })
+            let drawer = shown.is_none().then(|| name.clone());
+            Ok(Sent { link: shown, drawer })
         }
     }
 }
@@ -338,13 +395,23 @@ mod tests {
             println!("{app} check: {:?}", check(t, url, key));
             println!("{app} bad key: {:?}", check(t, url, "nope"));
             let file = Payload { bytes: png.clone(), name: "Screenshot_test.png".into(), mime: "image/png" };
-            println!("{app} send: {:?}", send(t, url, key, &file, "Rechnung März", 7));
+            let new = Place::New("Rechnung März".into());
+            println!("{app} send: {:?}", send(t, url, key, &file, "Rechnung März", Some(&new), 7));
+            if t == Target::Trans {
+                let list = drawers(url, key).unwrap();
+                println!("{app} drawers: {list:?}");
+                for d in list {
+                    println!("{app} into {}: {:?}", d.name, send(t, url, key, &file, "", Some(&Place::Existing(d.clone())), 7));
+                }
+                let gone = Drawer { id: 999_999, name: "gone".into(), owner: None };
+                println!("{app} gone: {:?}", send(t, url, key, &file, "", Some(&Place::Existing(gone)), 7));
+            }
             // NEXSHOT_TEST_VIDEO=file.mp4 (or .ts) sends a video too, where the app takes one.
             if let (Ok(video), true) = (std::env::var("NEXSHOT_TEST_VIDEO"), t.takes("video/mp4")) {
                 let mime = if video.ends_with(".ts") { "video/mp2t" } else { "video/mp4" };
                 let name = if mime == "video/mp2t" { "Recording_test.ts" } else { "Recording_test.mp4" };
                 let file = Payload { bytes: std::fs::read(&video).unwrap(), name: name.into(), mime };
-                println!("{app} video: {:?}", send(t, url, key, &file, "Video aus nexshot", 7));
+                println!("{app} video: {:?}", send(t, url, key, &file, "Video aus nexshot", Some(&new), 7));
             }
         }
     }
@@ -372,6 +439,26 @@ mod tests {
         assert_eq!(normalize_url("http://10.0.0.5:8570"), "http://10.0.0.5:8570");
         assert_eq!(absolute("https://h", "/s/abc"), "https://h/s/abc");
         assert_eq!(absolute("https://h", "https://x/s"), "https://x/s");
+    }
+
+    #[test]
+    fn only_drawers_that_take_files_are_offered() {
+        let list = json!({
+            "own": [{"id": 3, "name": "Fotos", "level": "owner", "owner": {"name": "Alex"}}],
+            "shared": [
+                {"id": 5, "name": "Haus", "level": "edit", "owner": {"name": "Sam"}},
+                {"id": 6, "name": "Nur lesen", "level": "read", "owner": {"name": "Sam"}},
+            ],
+        });
+        assert_eq!(
+            writable(&list),
+            Some(vec![
+                Drawer { id: 3, name: "Fotos".into(), owner: None },
+                Drawer { id: 5, name: "Haus".into(), owner: Some("Sam".into()) },
+            ])
+        );
+        assert_eq!(writable(&json!({"detail": "x"})), None);
+        assert_eq!(writable(&Value::Null), None);
     }
 
     #[test]

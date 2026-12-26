@@ -1183,7 +1183,8 @@ mod tests {
         // NEXSHOT_LIGHT=1 draws the light look.
         crate::theme::set_light(std::env::var_os("NEXSHOT_LIGHT").is_some());
         let font = render::load_font();
-        let config = Config::default();
+        let mut config = Config::default();
+        config.nexapps.set_url(Target::Trans, "https://nextrans.example.org".into());
         let mut view = View::new(ocr::installed_languages());
         // NEXSHOT_OWN_DECO=1: as on GNOME, with nexshot's own close button.
         view.own_decorations = std::env::var_os("NEXSHOT_OWN_DECO").is_some();
@@ -1200,6 +1201,7 @@ mod tests {
             ("ocr", Page::Ocr, None),
             ("apps", Page::Apps, None),
             ("apps-open", Page::Apps, Some(Target::Trans)),
+            ("apps-linked", Page::Apps, None),
             ("keys", Page::Keys, None),
             ("about", Page::About, None),
         ];
@@ -1207,6 +1209,7 @@ mod tests {
         for (name, page, open) in pages {
             view.open = open;
             view.page = page;
+            view.keys = if name == "apps-linked" { HashSet::from([Target::Trans]) } else { HashSet::new() };
             view.problem = open.map(|_| "Der Schlüssel stimmt nicht.".into());
             view.draft_key = if open.is_some() { "ntr_abcdefghijklmnop".into() } else { String::new() };
             let (w, h) = ((WIDTH * k).ceil() as i32, (view.height * k).ceil() as i32);

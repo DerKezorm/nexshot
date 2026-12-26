@@ -51,6 +51,8 @@ pub enum Msg {
     Pasted(String),
     /// The screen-sharing dialog answered: the stream, or why there is none.
     PortalStream(Result<crate::portal_cast::Stream, crate::portal_cast::Failure>),
+    /// The drawers of nextrans, for the list beside the field.
+    Drawers(Result<Vec<crate::nexapps::Drawer>, String>),
     /// Sending to a nex app finished.
     Sent(crate::nexapps::Target, Result<crate::nexapps::Sent, String>),
 }

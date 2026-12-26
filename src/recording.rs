@@ -11,6 +11,7 @@ use std::time::Duration;
 
 use ab_glyph::FontVec;
 
+use crate::drawers::{List, Picker};
 use crate::i18n::{Text, tr};
 use crate::nexapps::Target;
 use crate::record::Sound;
@@ -34,6 +35,8 @@ pub enum RecButton {
     App(Target),
     /// The title field while sending.
     Field,
+    /// A row of the list of drawers at the field.
+    Drawer(usize),
     SendNow,
     /// Leave the title field.
     Back,
@@ -42,7 +45,7 @@ pub enum RecButton {
 impl RecButton {
     fn icon(self) -> Icon {
         match self {
-            RecButton::App(_) | RecButton::Field | RecButton::SendNow => Icon::Send,
+            RecButton::App(_) | RecButton::Field | RecButton::Drawer(_) | RecButton::SendNow => Icon::Send,
             RecButton::Back => Icon::Back,
             RecButton::Record => Icon::Video,
             RecButton::SoundSystem => Icon::Speaker,
@@ -65,7 +68,7 @@ impl RecButton {
             RecButton::Save => Some(Text::Save),
             RecButton::SaveAs => Some(Text::SaveAs),
             RecButton::SendNow => Some(Text::Send),
-            RecButton::Discard | RecButton::App(_) | RecButton::Field | RecButton::Back => None,
+            RecButton::Discard | RecButton::App(_) | RecButton::Field | RecButton::Drawer(_) | RecButton::Back => None,
         }
     }
 }
@@ -183,12 +186,16 @@ pub struct SendView<'a> {
     pub text: &'a str,
     /// Sending, or waiting for the video to be written.
     pub busy: bool,
+    /// The drawers to choose from, for nextrans.
+    pub picker: Option<&'a Picker>,
 }
 
 /// The panel and its buttons, in buffer pixels.
 pub struct Panel {
     pub rect: RectI,
     pub buttons: Vec<(RecButton, RectI)>,
+    /// The drawers at the title field.
+    pub list: Option<List>,
     status_x: f32,
 }
 
@@ -245,7 +252,7 @@ pub fn panel_layout(
     let y = y.clamp(0, (size.1 - h).max(0));
     let x = (region.x + region.w / 2 - w / 2).clamp(0, (size.0 - w).max(0));
     let mut bx = x + pad + status_w + gap;
-    let buttons = widths
+    let buttons: Vec<(RecButton, RectI)> = widths
         .into_iter()
         .map(|(b, bw)| {
             let r = RectI { x: bx, y: y + pad, w: bw, h: btn };
@@ -253,7 +260,15 @@ pub fn panel_layout(
             (b, r)
         })
         .collect();
-    Panel { rect: RectI { x, y, w, h }, buttons, status_x: x as f32 + pad as f32 + px(12.0) }
+    let rect = RectI { x, y, w, h };
+    let field = buttons.iter().find(|(b, _)| *b == RecButton::Field).map(|(_, r)| *r);
+    let list = match (send, field) {
+        (Some(SendView { picker: Some(p), text, busy: false, .. }), Some(field)) => {
+            Some(p.layout(text, field, rect, Some(region), size, scale))
+        }
+        _ => None,
+    };
+    Panel { rect, buttons, list, status_x: x as f32 + pad as f32 + px(12.0) }
 }
 
 impl Panel {
@@ -264,11 +279,24 @@ impl Panel {
         Panel {
             rect: m(self.rect),
             buttons: self.buttons.iter().map(|(b, r)| (*b, m(*r))).collect(),
+            list: self.list.as_ref().map(|l| List { rect: m(l.rect), rows: l.rows.iter().map(|(n, r)| (*n, m(*r))).collect() }),
             status_x: self.status_x + d.0 as f32,
         }
     }
 
+    /// The panel together with the list at its field.
+    pub fn bounds(&self) -> RectI {
+        let r = self.rect;
+        self.list.as_ref().map_or(r, |l| {
+            let l = l.rect;
+            RectI::from_corners((r.x.min(l.x), r.y.min(l.y)), ((r.x + r.w).max(l.x + l.w), (r.y + r.h).max(l.y + l.h)))
+        })
+    }
+
     pub fn hit(&self, p: (i32, i32)) -> Option<RecButton> {
+        if let Some(n) = self.list.as_ref().and_then(|l| l.hit(p)) {
+            return Some(RecButton::Drawer(n));
+        }
         self.buttons.iter().find(|(_, r)| r.contains(p.0, p.1)).map(|(b, _)| *b)
     }
 }
@@ -417,6 +445,14 @@ pub fn draw(
         }
     }
 
+    if let (Some(list), Some(SendView { picker: Some(p), text, .. })) = (&panel.list, send) {
+        let row = match hover {
+            Some(RecButton::Drawer(n)) => Some(n),
+            _ => None,
+        };
+        p.draw(c, list, text, row, scale, font);
+    }
+
     // The tooltip for the hovered button, above or below the panel.
     let tip = match (hover, mode) {
         (Some(RecButton::Stop), _) => Some(tr(Text::RecStopTip).to_string()),
@@ -502,7 +538,7 @@ mod tests {
         );
         assert_eq!(Mode::Scroll.buttons(&[]), [RecButton::Copy, RecButton::Save, RecButton::SaveAs, RecButton::Discard]);
         let region = RectI { x: 100, y: 100, w: 400, h: 300 };
-        let view = SendView { target: Target::Notes, text: "", busy: false };
+        let view = SendView { target: Target::Notes, text: "", busy: false, picker: None };
         let panel = panel_layout(Mode::Video, (1600, 1000), region, 1.0, None, &apps, Some(&view), None);
         let kinds: Vec<RecButton> = panel.buttons.iter().map(|(b, _)| *b).collect();
         assert_eq!(kinds, [RecButton::Field, RecButton::SendNow, RecButton::Back]);
@@ -527,19 +563,38 @@ mod tests {
         let font = render::load_font();
         let icons = crate::settings::nex_icons();
         let k = 1.75;
-        let (w, h) = ((1000.0 * k) as i32, (300.0 * k) as i32);
+        let (w, h) = ((1000.0 * k) as i32, (420.0 * k) as i32);
         let region = RectI { x: (100.0 * k) as i32, y: (20.0 * k) as i32, w: (800.0 * k) as i32, h: (120.0 * k) as i32 };
         let all = [Target::Notes, Target::Paper, Target::Trans];
         let video = [Target::Notes, Target::Trans];
-        let typed = SendView { target: Target::Trans, text: "Fehler beim Speichern", busy: false };
-        let empty = SendView { target: Target::Notes, text: "", busy: false };
-        let busy = SendView { target: Target::Notes, text: "Ablauf", busy: true };
+        let typed = SendView { target: Target::Trans, text: "Fehler beim Speichern", busy: false, picker: None };
+        let empty = SendView { target: Target::Notes, text: "", busy: false, picker: None };
+        let busy = SendView { target: Target::Notes, text: "Ablauf", busy: true, picker: None };
+        let drawer = |id, name: &str, owner: Option<&str>| crate::nexapps::Drawer { id, name: name.into(), owner: owner.map(Into::into) };
+        let mut drawers = Picker::new();
+        let all_drawers = vec![
+            drawer(1, "Bildschirmfotos", None),
+            drawer(2, "Fotos vom Sommerfest mit einem wirklich langen Namen", None),
+            drawer(3, "Handbuch", None),
+            drawer(4, "Fotos für die Familie", Some("Sam Okafor")),
+        ];
+        drawers.loaded(Ok(all_drawers.clone()), "");
+        let mut found = Picker::new();
+        found.loaded(Ok(all_drawers), "foto");
+        let waiting = Picker::new();
+        let choose = SendView { target: Target::Trans, text: "", busy: false, picker: Some(&drawers) };
+        let filter = SendView { target: Target::Trans, text: "foto", busy: false, picker: Some(&found) };
+        let fetching = SendView { target: Target::Trans, text: "", busy: false, picker: Some(&waiting) };
+        let scrolled = || Status::Scroll { rows: 4321, moved: true, lost: false };
         let cases: Vec<(&str, Mode, &[Target], Option<&SendView>, Status, Option<RecButton>)> = vec![
             ("ready", Mode::Video, &video, None, Status::Ready, Some(RecButton::SoundMic)),
             ("video", Mode::Video, &video, None, Status::Clock(Some(Duration::from_secs(42))), Some(RecButton::App(Target::Trans))),
             ("scroll", Mode::Scroll, &all, None, Status::Scroll { rows: 4321, moved: true, lost: false }, Some(RecButton::Discard)),
             ("send-typed", Mode::Scroll, &all, Some(&typed), Status::Scroll { rows: 4321, moved: true, lost: false }, None),
             ("send-empty", Mode::Video, &video, Some(&empty), Status::Clock(None), Some(RecButton::Back)),
+            ("drawers", Mode::Scroll, &all, Some(&choose), scrolled(), Some(RecButton::Drawer(2))),
+            ("drawers-filter", Mode::Scroll, &all, Some(&filter), scrolled(), None),
+            ("drawers-loading", Mode::Scroll, &all, Some(&fetching), scrolled(), None),
             ("send-busy", Mode::Video, &video, Some(&busy), Status::Clock(None), None),
         ];
         for (name, mode, apps, send, status, hover) in cases {

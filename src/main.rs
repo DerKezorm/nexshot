@@ -8,6 +8,7 @@ mod annotate;
 mod capture;
 mod config;
 mod check;
+mod drawers;
 mod hotkey;
 mod i18n;
 mod portal_cast;
@@ -48,7 +49,7 @@ In the overlay: drag to select, drag the edges to resize, drag inside to move.
   Ctrl+L             scrolling capture: scroll through the content yourself,
                      then copy, save or save as
   Ctrl+E             send to a connected nex app (nexnotes, nexpaper, nextrans):
-                     type a title, Enter sends
+                     type a title or pick a drawer, Enter sends
   Ctrl+P             pin the capture on the screen
   Ctrl+Z, Ctrl+Y     undo, redo
   Del                delete the shape chosen with V

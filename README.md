@@ -162,7 +162,7 @@ language = ""        # nexshot's own language, like "de"; empty: your desktop's
 nexnotes = ""        # addresses of connected apps; the keys are in the keyring
 nexpaper = ""
 nextrans = ""
-nextrans_days = 7    # how long a nextrans drawer stays
+nextrans_days = 7    # how long a new nextrans drawer stays
 ```
 
 ## Languages
@@ -196,7 +196,7 @@ one by keyboard); it asks for a title and sends on Enter:
 | --- | --- |
 | nexnotes | a new note in the inbox, with the image |
 | nexpaper | a new document in the inbox; leave the title empty and nexpaper suggests one |
-| nextrans | a new drawer with the image; its guest link goes to the clipboard |
+| nextrans | pick one of your drawers, or one shared with you for editing, from the list; type to search. A name that is not there yet makes a new drawer, and its guest link goes to the clipboard |
 
 A scroll capture or a video can go the same way: the panel below the region
 has the same buttons. A video stops when you press one and stays in your
